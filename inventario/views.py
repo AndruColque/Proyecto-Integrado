@@ -8,9 +8,8 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
 from .forms import ProductoForm, SalidaForm
-from .models import Entrada, Lote, Producto, Salida
+from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
-
 
 # 0. Panel Principal / Inicio
 def inicio_view(request):
@@ -105,6 +104,8 @@ class ProductoDesactivarView(View):
 # 4.5. Inventario (vista base para dividir de Productos)
 def inventario_view(request):
     query = request.GET.get("q", "").strip()
+    categoria_id = request.GET.get("categoria", "").strip()
+
     productos = (
         Producto.objects.filter(esta_activo=True)
         .select_related("categoria", "unidad_medida")
@@ -116,14 +117,22 @@ def inventario_view(request):
             Q(nombre__icontains=query)
             | Q(codigo__icontains=query)
             | Q(categoria__nombre__icontains=query)
-        )
+            | Q(lotes__identificador__icontains=query)
+        ).distinct()
+
+    if categoria_id:
+        productos = productos.filter(categoria_id=categoria_id)
+
+    categorias = Categoria.objects.order_by("nombre")
 
     return render(
         request,
         "inventario.html",
         {
             "productos": productos,
+            "categorias": categorias,
             "query": query,
+            "categoria_id": categoria_id,
         },
     )
 

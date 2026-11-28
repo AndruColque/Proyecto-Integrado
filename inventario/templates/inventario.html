@@ -3,8 +3,41 @@
 {% block title %}Inventario · Riza tus Rizos{% endblock %}
 
 {% block content %}
-    <h1>Control de Inventario</h1>
-    <p class="muted">Consulta los productos y sus existencias actuales.</p>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px;">
+        <div>
+            <h1 style="margin-bottom: 4px;">Control de Inventario</h1>
+            <p class="muted" style="margin: 0;">Consulta los productos y sus existencias actuales.</p>
+        </div>
+        <div>
+            <a href="{% url 'movimientos' %}" class="btn-primary" style="text-decoration: none; display: inline-block;">
+                Registrar Entrada o Salida
+            </a>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-top: 14px; margin-bottom: 16px;">
+        <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                placeholder="Buscar por nombre, código o lote..."
+                style="flex: 2; min-width: 220px;"
+            >
+            <select name="categoria" style="flex: 1; min-width: 180px; padding: 8px; border-radius: 4px; border: 1px solid #ccc;">
+                <option value="">Todas las categorías</option>
+                {% for cat in categorias %}
+                    <option value="{{ cat.id }}" {% if categoria_id == cat.id|stringformat:"s" %}selected{% endif %}>
+                        {{ cat.nombre }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-primary">Buscar</button>
+            {% if query or categoria_id %}
+                <a href="{% url 'inventario' %}" class="btn-secondary">Limpiar</a>
+            {% endif %}
+        </form>
+    </div>
 
     <div class="panel">
         <div class="table-wrap">
@@ -26,7 +59,15 @@
                             <td>{{ producto.get_estado_display }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="4" class="muted">No hay productos registrados.</td></tr>
+                        <tr>
+                            <td colspan="4" class="muted">
+                                {% if query or categoria_id %}
+                                    No se encontraron productos con esos filtros.
+                                {% else %}
+                                    No hay productos registrados.
+                                {% endif %}
+                            </td>
+                        </tr>
                     {% endfor %}
                 </tbody>
             </table>
