@@ -10,6 +10,7 @@ from .views import (
 urlpatterns = [
     path('', views.inicio_view, name='home'),
     path('inicio/', views.inicio_view, name='inicio'),
+    path('inventario/', views.inventario_view, name='inventario'),
     path('productos/', ProductoListView.as_view(), name='producto_list'),
     path('productos/nuevo/', ProductoCreateView.as_view(), name='producto_create'),
     path('productos/<int:pk>/editar/', ProductoUpdateView.as_view(), name='producto_update'),

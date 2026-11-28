@@ -102,6 +102,30 @@ class ProductoDesactivarView(View):
 
         return redirect('producto_list')
 
+# 4.5. Inventario (vista base para dividir de Productos)
+def inventario_view(request):
+    query = request.GET.get("q", "").strip()
+    productos = (
+        Producto.objects.filter(esta_activo=True)
+        .select_related("categoria", "unidad_medida")
+        .order_by("nombre")
+    )
+
+    if query:
+        productos = productos.filter(
+            Q(nombre__icontains=query)
+            | Q(codigo__icontains=query)
+            | Q(categoria__nombre__icontains=query)
+        )
+
+    return render(
+        request,
+        "inventario.html",
+        {
+            "productos": productos,
+            "query": query,
+        },
+    )
 
 # 5. Gestión de Lotes
 def lotes_view(request):
