@@ -1,10 +1,10 @@
-
 from django.utils import timezone
 
 from .models import Lote
 
 
-DIAS_ALERTA = 30
+DIAS_TRES_MESES = 90
+DIAS_CINCO_MESES = 150
 
 
 def clasificar_vencimiento(fecha_vencimiento, fecha_actual=None):
@@ -15,7 +15,7 @@ def clasificar_vencimiento(fecha_vencimiento, fecha_actual=None):
 
     if fecha_vencimiento is None:
         return {
-            "estado": "Sin fecha",
+            "estado": "Sin fecha de vencimiento",
             "dias_restantes": None,
         }
 
@@ -25,10 +25,12 @@ def clasificar_vencimiento(fecha_vencimiento, fecha_actual=None):
         estado = "Vencido"
     elif dias == 0:
         estado = "Vence hoy"
-    elif dias <= DIAS_ALERTA:
-        estado = "Próximo a vencer"
+    elif dias <= DIAS_TRES_MESES:
+        estado = "Por vencer · dentro de 3 meses"
+    elif dias <= DIAS_CINCO_MESES:
+        estado = "Por vencer · entre 3 y 5 meses"
     else:
-        estado = "Vigente"
+        estado = "Vigente · después de 5 meses"
 
     return {
         "estado": estado,
@@ -72,9 +74,10 @@ def consultar_alertas_vencimiento(fecha_actual=None):
     prioridad = {
         "Vencido": 0,
         "Vence hoy": 1,
-        "Próximo a vencer": 2,
-        "Sin fecha": 3,
-        "Vigente": 4,
+        "Por vencer · dentro de 3 meses": 2,
+        "Por vencer · entre 3 y 5 meses": 3,
+        "Sin fecha de vencimiento": 4,
+        "Vigente · después de 5 meses": 5,
     }
 
     alertas.sort(

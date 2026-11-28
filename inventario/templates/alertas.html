@@ -6,7 +6,7 @@
     <h1>Alertas de Vencimiento</h1>
     <p class="muted">Aviso inicial y atención prioritaria de lotes por vencer (hasta {{ limite_alerta|date:"d/m/Y" }}).</p>
 
-    <!-- Tarjetas de Resumen (Fusión del compañero + Mockup) -->
+    <!-- Tarjetas de Resumen -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px;">
         <div class="panel" style="padding: 16px; border-left: 4px solid #dc3545;">
             <span class="muted" style="font-size: 13px;">Vencidos</span>
@@ -36,11 +36,14 @@
                 placeholder="Buscar por lote, producto o código..."
                 style="flex: 2; min-width: 220px;"
             >
-            <select name="estado" style="flex: 1; min-width: 160px; padding: 8px; border-radius: 4px; border: 1px solid #ccc;">
+            <select name="estado" style="flex: 1; min-width: 180px; padding: 8px; border-radius: 4px; border: 1px solid #ccc;">
                 <option value="">Todos los estados</option>
                 <option value="vencido" {% if estado_filtro == "vencido" %}selected{% endif %}>Vencidos</option>
                 <option value="hoy" {% if estado_filtro == "hoy" %}selected{% endif %}>Vence hoy</option>
-                <option value="por_vencer" {% if estado_filtro == "por_vencer" %}selected{% endif %}>Próximo a vencer</option>
+                <option value="tres_meses" {% if estado_filtro == "tres_meses" %}selected{% endif %}>Por vencer · dentro de 3 meses</option>
+                <option value="cinco_meses" {% if estado_filtro == "cinco_meses" %}selected{% endif %}>Por vencer · entre 3 y 5 meses</option>
+                <option value="vigente" {% if estado_filtro == "vigente" %}selected{% endif %}>Vigente · después de 5 meses</option>
+                <option value="sin_fecha" {% if estado_filtro == "sin_fecha" %}selected{% endif %}>Sin fecha de vencimiento</option>
             </select>
             <button type="submit" class="btn-primary">Filtrar</button>
             {% if query or estado_filtro %}
@@ -49,7 +52,7 @@
         </form>
     </div>
 
-    <!-- Tabla Principal -->
+    <!-- Tabla Principal + Nota y Referencia de Colores -->
     <div class="panel">
         <div class="table-wrap">
             <table>
@@ -65,18 +68,31 @@
                 </thead>
                 <tbody>
                     {% for lote in lotes %}
-                        <tr {% if lote.alerta_tipo == "vencido" %}style="background-color: #fff7f6;"{% elif lote.alerta_tipo == "hoy" or lote.alerta_tipo == "por_vencer" %}style="background-color: #fffdf5;"{% endif %}>
+                        <tr
+                            {% if lote.alerta_tipo == "vencido" %}style="background-color: #fff7f6;"
+                            {% elif lote.alerta_tipo == "hoy" or lote.alerta_tipo == "tres_meses" %}style="background-color: #fffaf2;"
+                            {% elif lote.alerta_tipo == "cinco_meses" %}style="background-color: #fffdf5;"
+                            {% endif %}
+                        >
                             <td>
                                 <strong>{{ lote.producto.nombre }}</strong><br>
                                 <span class="muted" style="font-size: 12px;">{{ lote.producto.codigo }} · {{ lote.producto.categoria.nombre }}</span>
                             </td>
                             <td><strong>{{ lote.identificador }}</strong></td>
-                            <td>{{ lote.fecha_vencimiento|date:"d/m/Y" }}</td>
+                            <td>
+                                {% if lote.fecha_vencimiento %}
+                                    {{ lote.fecha_vencimiento|date:"d/m/Y" }}
+                                {% else %}
+                                    <span class="muted">Sin fecha</span>
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if lote.alerta_tipo == "vencido" %}
                                     Vencido hace {{ lote.dias_vencido }} {% if lote.dias_vencido == 1 %}día{% else %}días{% endif %}
                                 {% elif lote.alerta_tipo == "hoy" %}
                                     0 días
+                                {% elif lote.alerta_tipo == "sin_fecha" %}
+                                    —
                                 {% else %}
                                     {% if lote.dias_restantes == 1 %}
                                         Queda 1 día
@@ -88,11 +104,15 @@
                             <td>{{ lote.existencias }}</td>
                             <td>
                                 {% if lote.alerta_tipo == "vencido" %}
-                                    <span class="badge bad">● Vencido</span>
-                                {% elif lote.alerta_tipo == "hoy" %}
-                                    <span class="badge warn">● Vence hoy</span>
+                                    <span class="badge bad" style="color: #dc3545;">● Vencido</span>
+                                {% elif lote.alerta_tipo == "hoy" or lote.alerta_tipo == "tres_meses" %}
+                                    <span class="badge warn" style="color: #e67e22;">● {{ lote.estado_etiqueta }}</span>
+                                {% elif lote.alerta_tipo == "cinco_meses" %}
+                                    <span class="badge warn" style="color: #856404;">● {{ lote.estado_etiqueta }}</span>
+                                {% elif lote.alerta_tipo == "vigente" %}
+                                    <span class="badge" style="color: #198754;">● {{ lote.estado_etiqueta }}</span>
                                 {% else %}
-                                    <span class="badge warn">● Próximo a vencer</span>
+                                    <span class="badge" style="color: #6c757d;">● {{ lote.estado_etiqueta }}</span>
                                 {% endif %}
                             </td>
                         </tr>
@@ -109,6 +129,38 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+
+        <p class="muted" style="font-size: 13px; margin-top: 16px; margin-bottom: 14px;">
+            La fecha se compara con el día de hoy. Los lotes vencidos siguen visibles en el historial y se excluyen de las existencias disponibles.
+        </p>
+
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 14px 0;">
+
+        <div>
+            <div style="font-weight: 600; font-size: 14px; margin-bottom: 10px;">Referencia de colores</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: center; font-size: 13px;" class="muted">
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 10px; height: 10px; border-radius: 2px; background-color: #dc3545; display: inline-block;"></span>
+                    Vencido · fecha anterior a hoy
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 10px; height: 10px; border-radius: 2px; background-color: #e67e22; display: inline-block;"></span>
+                    Por vencer · dentro de 3 meses
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 10px; height: 10px; border-radius: 2px; background-color: #eab308; display: inline-block;"></span>
+                    Por vencer · entre 3 y 5 meses
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 10px; height: 10px; border-radius: 2px; background-color: #198754; display: inline-block;"></span>
+                    Vigente · después de 5 meses
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 10px; height: 10px; border-radius: 2px; background-color: #6c757d; display: inline-block;"></span>
+                    Sin fecha de vencimiento
+                </span>
+            </div>
         </div>
     </div>
 {% endblock %}

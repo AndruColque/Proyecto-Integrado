@@ -2,13 +2,17 @@
 
 {% block title %}Productos · Riza tus Rizos{% endblock %}
 
-{% block header_actions %}
-    <a href="{% url 'producto_create' %}" class="btn-primary">+ Nuevo Producto</a>
-{% endblock %}
+{% block header_actions %}{% endblock %}
 
 {% block content %}
-    <h1>Productos e Inventario</h1>
-    <p class="muted">Revisa el catálogo, existencias y estado de cada producto.</p>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px;">
+        <div>
+            <h1 style="margin: 0;">Productos e Inventario</h1>
+            <p class="muted" style="margin: 4px 0 0 0;">Revisa el catálogo, existencias y estado de cada producto.</p>
+        </div>
+
+        <a href="{% url 'producto_create' %}" class="btn-primary">+ Nuevo Producto</a>
+    </div>
 
     <div class="panel" style="margin-bottom: 16px;">
         <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">

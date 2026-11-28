@@ -1,4 +1,3 @@
-
 from datetime import date, timedelta
 
 from django.test import SimpleTestCase, TestCase
@@ -6,7 +5,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Categoria, Lote, Producto, UnidadMedida
-
 from .servicios_vencimientos import clasificar_vencimiento
 
 
@@ -29,39 +27,56 @@ class VencimientoTests(SimpleTestCase):
         )
         self.assertEqual(resultado["estado"], "Vence hoy")
 
-    def test_proximo_a_vencer(self):
-        resultado = clasificar_vencimiento(
-            self.hoy + timedelta(days=15),
-            self.hoy,
-        )
-        self.assertEqual(
-            resultado["estado"],
-            "Próximo a vencer",
-        )
-
-    def test_limite_30_dias(self):
+    def test_por_vencer_dentro_de_3_meses(self):
         resultado = clasificar_vencimiento(
             self.hoy + timedelta(days=30),
             self.hoy,
         )
         self.assertEqual(
             resultado["estado"],
-            "Próximo a vencer",
+            "Por vencer · dentro de 3 meses",
         )
 
-    def test_vigente(self):
+    def test_limite_3_meses(self):
         resultado = clasificar_vencimiento(
-            self.hoy + timedelta(days=45),
+            self.hoy + timedelta(days=90),
             self.hoy,
         )
-        self.assertEqual(resultado["estado"], "Vigente")
+        self.assertEqual(
+            resultado["estado"],
+            "Por vencer · dentro de 3 meses",
+        )
+
+    def test_por_vencer_entre_3_y_5_meses(self):
+        resultado = clasificar_vencimiento(
+            self.hoy + timedelta(days=120),
+            self.hoy,
+        )
+        self.assertEqual(
+            resultado["estado"],
+            "Por vencer · entre 3 y 5 meses",
+        )
+
+    def test_vigente_despues_de_5_meses(self):
+        resultado = clasificar_vencimiento(
+            self.hoy + timedelta(days=180),
+            self.hoy,
+        )
+        self.assertEqual(
+            resultado["estado"],
+            "Vigente · después de 5 meses",
+        )
 
     def test_sin_fecha(self):
         resultado = clasificar_vencimiento(
             None,
             self.hoy,
         )
-        self.assertEqual(resultado["estado"], "Sin fecha")
+        self.assertEqual(
+            resultado["estado"],
+            "Sin fecha de vencimiento",
+        )
+
 
 class AlertasViewTests(TestCase):
 
@@ -87,23 +102,30 @@ class AlertasViewTests(TestCase):
         )
         Lote.objects.create(
             producto=producto,
-            identificador="ALT-PROXIMO",
+            identificador="ALT-3M",
             existencias=1,
-            fecha_vencimiento=hoy + timedelta(days=10),
+            fecha_vencimiento=hoy + timedelta(days=30),
+        )
+        Lote.objects.create(
+            producto=producto,
+            identificador="ALT-5M",
+            existencias=1,
+            fecha_vencimiento=hoy + timedelta(days=120),
         )
         Lote.objects.create(
             producto=producto,
             identificador="ALT-VIGENTE",
             existencias=1,
-            fecha_vencimiento=hoy + timedelta(days=45),
+            fecha_vencimiento=hoy + timedelta(days=180),
         )
 
-    def test_pantalla_muestra_solo_lotes_alertados(self):
+    def test_pantalla_muestra_lotes_en_alerta_y_excluye_vigentes_lejanos(self):
         response = self.client.get(reverse("alertas"))
 
         self.assertEqual(response.status_code, 200)
         lotes = response.context["lotes"]
         identificadores = [lote.identificador for lote in lotes]
         self.assertIn("ALT-VENCIDO", identificadores)
-        self.assertIn("ALT-PROXIMO", identificadores)
+        self.assertIn("ALT-3M", identificadores)
+        self.assertIn("ALT-5M", identificadores)
         self.assertNotIn("ALT-VIGENTE", identificadores)

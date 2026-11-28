@@ -130,14 +130,13 @@ def lotes_view(request):
 # 7. Alertas de Lotes
 def alertas_view(request):
     hoy = timezone.localdate()
-    limite_alerta = hoy + timedelta(days=30)
+    limite_alerta = hoy + timedelta(days=150)
 
     query = request.GET.get("q", "").strip()
     estado_filtro = request.GET.get("estado", "").strip()
 
     lotes_qs = (
         Lote.objects.select_related("producto", "producto__categoria")
-        .filter(fecha_vencimiento__isnull=False)
         .order_by("fecha_vencimiento", "identificador")
     )
 
@@ -151,38 +150,48 @@ def alertas_view(request):
     mapa_tipo = {
         "Vencido": "vencido",
         "Vence hoy": "hoy",
-        "Próximo a vencer": "por_vencer",
-        "Vigente": "vigente",
+        "Por vencer · dentro de 3 meses": "tres_meses",
+        "Por vencer · entre 3 y 5 meses": "cinco_meses",
+        "Vigente · después de 5 meses": "vigente",
+        "Sin fecha de vencimiento": "sin_fecha",
     }
 
     lotes_alerta = []
     vencidos_count = 0
     vence_hoy_count = 0
     por_vencer_count = 0
-    sin_fecha_count = Lote.objects.filter(fecha_vencimiento__isnull=True).count()
+    sin_fecha_count = 0
 
     for lote in lotes_qs:
         resultado = clasificar_vencimiento(lote.fecha_vencimiento, hoy)
         dias_restantes = resultado["dias_restantes"]
         tipo = mapa_tipo.get(resultado["estado"], "vigente")
 
-        # Si está próximo a vencer pero no tiene existencias, no lo tratamos como alerta activa
-        if tipo == "por_vencer" and lote.existencias <= 0:
+        if tipo in ("tres_meses", "cinco_meses") and lote.existencias <= 0:
             tipo = "vigente"
 
         lote.dias_restantes = dias_restantes
         lote.dias_vencido = abs(dias_restantes) if dias_restantes is not None else 0
         lote.alerta_tipo = tipo
+        lote.estado_etiqueta = resultado["estado"]
 
         if tipo == "vencido":
             vencidos_count += 1
         elif tipo == "hoy":
             vence_hoy_count += 1
-        elif tipo == "por_vencer":
+        elif tipo in ("tres_meses", "cinco_meses"):
             por_vencer_count += 1
+        elif tipo == "sin_fecha":
+            sin_fecha_count += 1
 
-        if tipo in ["vencido", "hoy", "por_vencer"]:
-            if not estado_filtro or estado_filtro == tipo:
+        if estado_filtro:
+            if estado_filtro == "por_vencer":
+                if tipo in ("tres_meses", "cinco_meses"):
+                    lotes_alerta.append(lote)
+            elif estado_filtro == tipo:
+                lotes_alerta.append(lote)
+        else:
+            if tipo in ("vencido", "hoy", "tres_meses", "cinco_meses"):
                 lotes_alerta.append(lote)
 
     resumen = {
