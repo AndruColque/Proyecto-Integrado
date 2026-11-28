@@ -83,14 +83,25 @@ class Producto(models.Model):
         super().save(*args, **kwargs)
 
 
+
 class Lote(models.Model):
     class Estado(models.TextChoices):
         VIGENTE = "vigente", "Vigente"
         VENCIDO = "vencido", "Vencido"
         SIN_VENCIMIENTO = "sin_vencimiento", "Sin vencimiento"
 
+    class Ubicacion(models.TextChoices):
+        TIENDA = "tienda", "Tienda"
+        PELUQUERIA = "peluqueria", "Peluquería"
+
     producto = models.ForeignKey(
         Producto, on_delete=models.CASCADE, related_name="lotes", verbose_name="Producto"
+    )
+    ubicacion = models.CharField(
+        max_length=20,
+        choices=Ubicacion.choices,
+        default=Ubicacion.TIENDA,
+        verbose_name="Ubicación",
     )
     identificador = models.CharField(max_length=50, unique=True, verbose_name="Identificador de lote")
     existencias = models.PositiveIntegerField(verbose_name="Existencias (ud.)")

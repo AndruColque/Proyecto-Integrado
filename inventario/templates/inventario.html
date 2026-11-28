@@ -16,6 +16,39 @@
     </div>
 
     <div class="panel" style="margin-top: 14px; margin-bottom: 16px;">
+        <h2 style="margin-top: 0; margin-bottom: 12px;">Resumen general</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Productos registrados</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.productos_registrados }}</div>
+                <div class="muted" style="font-size: 0.85rem;">Activos e inactivos</div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Unidades disponibles</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.unidades_disponibles }}</div>
+                <div class="muted" style="font-size: 0.85rem;">En ambas ubicaciones</div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Lotes que requieren atención</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.lotes_atencion }}</div>
+                <div style="margin-top: 6px;">
+                    <a href="{% url 'alertas' %}" class="btn-secondary" style="text-decoration: none; font-size: 0.85rem; padding: 4px 8px; display: inline-block;">
+                        Revisar vencimientos →
+                    </a>
+                </div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Movimientos registrados</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.movimientos_registrados }}</div>
+                <div class="muted" style="font-size: 0.85rem;">Entradas y salidas</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom: 16px;">
         <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <input
                 type="text"
@@ -39,38 +72,65 @@
         </form>
     </div>
 
-    <div class="panel">
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Código</th>
-                        <th>Producto</th>
-                        <th>Stock</th>
-                        <th>Estado</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for producto in productos %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start;">
+        <div class="panel">
+            <h2 style="margin-top: 0;">Inventario Tienda</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
                         <tr>
-                            <td>{{ producto.codigo }}</td>
-                            <td>{{ producto.nombre }}</td>
-                            <td>{{ producto.stock }}</td>
-                            <td>{{ producto.get_estado_display }}</td>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
                         </tr>
-                    {% empty %}
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_tienda %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock_tienda }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos en Tienda con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2 style="margin-top: 0;">Inventario Peluquería</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
                         <tr>
-                            <td colspan="4" class="muted">
-                                {% if query or categoria_id %}
-                                    No se encontraron productos con esos filtros.
-                                {% else %}
-                                    No hay productos registrados.
-                                {% endif %}
-                            </td>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_peluqueria %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock_peluqueria }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos en Peluquería con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 {% endblock %}

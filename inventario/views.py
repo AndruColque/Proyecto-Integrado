@@ -101,27 +101,60 @@ class ProductoDesactivarView(View):
 
         return redirect('producto_list')
 
-# 4.5. Inventario (vista base para dividir de Productos)
+# 4.5. Inventario (Tienda y Peluquería)
 def inventario_view(request):
     query = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
 
-    productos = (
+    base_qs = (
         Producto.objects.filter(esta_activo=True)
         .select_related("categoria", "unidad_medida")
+        .prefetch_related("lotes")
         .order_by("nombre")
     )
 
     if query:
-        productos = productos.filter(
+        base_qs = base_qs.filter(
             Q(nombre__icontains=query)
             | Q(codigo__icontains=query)
             | Q(categoria__nombre__icontains=query)
             | Q(lotes__identificador__icontains=query)
-        ).distinct()
+        )
 
     if categoria_id:
-        productos = productos.filter(categoria_id=categoria_id)
+        base_qs = base_qs.filter(categoria_id=categoria_id)
+
+    productos_tienda = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.TIENDA).distinct())
+    productos_peluqueria = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.PELUQUERIA).distinct())
+
+    for prod in productos_tienda:
+        prod.stock_tienda = sum(
+            lote.existencias for lote in prod.lotes.all() if lote.ubicacion == Lote.Ubicacion.TIENDA
+        )
+
+    for prod in productos_peluqueria:
+        prod.stock_peluqueria = sum(
+            lote.existencias for lote in prod.lotes.all() if lote.ubicacion == Lote.Ubicacion.PELUQUERIA
+        )
+
+    hoy = timezone.localdate()
+    limite_alerta = hoy + timedelta(days=30)
+
+    productos_registrados = Producto.objects.count()
+    unidades_disponibles = Lote.objects.aggregate(total=Sum("existencias"))["total"] or 0
+    lotes_atencion = Lote.objects.filter(
+        fecha_vencimiento__isnull=False,
+        fecha_vencimiento__lte=limite_alerta,
+        existencias__gt=0,
+    ).count()
+    movimientos_registrados = Entrada.objects.count() + Salida.objects.count()
+
+    resumen_general = {
+        "productos_registrados": productos_registrados,
+        "unidades_disponibles": unidades_disponibles,
+        "lotes_atencion": lotes_atencion,
+        "movimientos_registrados": movimientos_registrados,
+    }
 
     categorias = Categoria.objects.order_by("nombre")
 
@@ -129,10 +162,12 @@ def inventario_view(request):
         request,
         "inventario.html",
         {
-            "productos": productos,
+            "productos_tienda": productos_tienda,
+            "productos_peluqueria": productos_peluqueria,
             "categorias": categorias,
             "query": query,
             "categoria_id": categoria_id,
+            "resumen_general": resumen_general,
         },
     )
 
