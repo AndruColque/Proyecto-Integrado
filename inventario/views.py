@@ -20,13 +20,43 @@ def inicio_view(request):
 
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=30)
-    
+
     # Contamos alertas activas (lotes vencidos, vencen hoy o próximos hasta 30 días con existencias)
     cantidad_alertas = Lote.objects.filter(
         fecha_vencimiento__isnull=False,
         fecha_vencimiento__lte=limite_alerta,
         existencias__gt=0,
     ).count()
+
+    # Lotes para "Vencimientos a la vista": próximos a vencer (con stock > 0) o vencidos
+    lotes_candidatos = (
+        Lote.objects.select_related("producto")
+        .filter(fecha_vencimiento__isnull=False)
+        .order_by("fecha_vencimiento", "identificador")
+    )
+
+    vencimientos_a_la_vista = []
+    for lote in lotes_candidatos:
+        info = clasificar_vencimiento(lote.fecha_vencimiento, hoy)
+        estado_str = info["estado"]
+
+        if estado_str == "Vencido":
+            etiqueta_badge = "Vencido"
+            badge_tipo = "vencido"
+        elif estado_str == "Vence hoy":
+            etiqueta_badge = "Vence hoy"
+            badge_tipo = "hoy"
+        elif estado_str.startswith("Por vencer") and lote.existencias > 0:
+            etiqueta_badge = "Por vencer"
+            badge_tipo = "por_vencer"
+        else:
+            continue
+
+        lote.etiqueta_badge = etiqueta_badge
+        lote.badge_tipo = badge_tipo
+        vencimientos_a_la_vista.append(lote)
+
+    vencimientos_a_la_vista = vencimientos_a_la_vista[:6]
 
     return render(
         request,
@@ -35,6 +65,7 @@ def inicio_view(request):
             "productos_activos": productos_activos,
             "stock_total": stock_total,
             "cantidad_alertas": cantidad_alertas,
+            "vencimientos_a_la_vista": vencimientos_a_la_vista,
         },
     )
 
