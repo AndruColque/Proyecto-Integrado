@@ -1,0 +1,431 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    {% if acceso_concedido %}<meta http-equiv="refresh" content="2;url={{ destino }}">{% endif %}
+    <title>Inicio de sesión · Riza Tus Rizos</title>
+    <style>
+        :root {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: #29312d;
+            background: #f4f5f4;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-width: 280px;
+            min-height: 100vh;
+            margin: 0;
+            display: grid;
+            place-items: center;
+            padding: 28px 16px;
+        }
+
+        .login-layout {
+            width: min(100%, 440px);
+        }
+
+        .login-card {
+            padding: 32px 36px 28px;
+            background: #fff;
+            border: 1px solid #e6e9e7;
+            border-radius: 12px;
+            box-shadow: 0 5px 18px rgb(34 53 43 / 5%);
+        }
+
+        .brand {
+            display: flex;
+            justify-content: center;
+            margin: 0 auto 9px;
+        }
+
+        .brand img {
+            display: block;
+            width: 120px;
+            height: auto;
+        }
+
+        h1 {
+            margin: 0;
+            text-align: center;
+            font-size: 22px;
+            font-weight: 650;
+            line-height: 1.4;
+        }
+
+        .intro {
+            margin: 6px 0 22px;
+            color: #67716b;
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
+        .messages {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin: 0 0 12px;
+            padding: 12px 14px;
+            border: 1px solid #f3d0ce;
+            border-radius: 8px;
+            background: #fef2f2;
+            color: #a12d2d;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+
+        .messages.message-warning {
+            border-color: #f4e3b8;
+            background: #fff8e6;
+            color: #946200;
+        }
+
+        .messages.message-success {
+            border-color: #ccebd8;
+            background: #edf8f1;
+            color: #176b41;
+        }
+
+        .messages:empty {
+            display: none;
+        }
+
+        .message-icon {
+            width: 16px;
+            height: 16px;
+            flex: 0 0 16px;
+            margin-top: 1px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 1.7;
+        }
+
+        .field + .field { margin-top: 18px; }
+
+        label {
+            display: block;
+            margin-bottom: 7px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .control {
+            width: 100%;
+            height: 44px;
+            padding: 0 12px;
+            border: 1px solid #cfd4d1;
+            border-radius: 8px;
+            outline: none;
+            background: #fff;
+            color: #29312d;
+            font: inherit;
+            font-size: 14px;
+        }
+
+        .control::placeholder { color: #8a928d; }
+
+        .control:focus {
+            border-color: #00ac69;
+            box-shadow: 0 0 0 2px rgb(0 172 105 / 13%);
+        }
+
+        .control[aria-invalid="true"] {
+            border-color: #a12d2d;
+        }
+
+        .password-wrap { position: relative; }
+
+        .password-wrap .control { padding-right: 34px; }
+
+        .password-toggle {
+            position: absolute;
+            top: 50%;
+            right: 9px;
+            display: grid;
+            width: 28px;
+            height: 28px;
+            padding: 4px;
+            place-items: center;
+            transform: translateY(-50%);
+            border: 0;
+            background: transparent;
+            color: #69736e;
+            cursor: pointer;
+        }
+
+        .password-toggle svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 1.5;
+        }
+
+        .password-toggle:focus-visible,
+        .recovery-link:focus-visible,
+        .submit:focus-visible {
+            outline: 2px solid #007c4b;
+            outline-offset: 2px;
+        }
+
+        .recovery-row {
+            min-height: 20px;
+            margin-top: 11px;
+            font-size: 12px;
+        }
+
+        .recovery-link {
+            color: #00a563;
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .submit {
+            width: 100%;
+            min-height: 52px;
+            margin-top: 24px;
+            border: 0;
+            border-radius: 8px;
+            background: #00ac69;
+            color: #fff;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 140ms ease, color 140ms ease;
+        }
+
+        .submit:hover { background: #33c38c; }
+
+        .submit:disabled {
+            background: #e7ece9;
+            color: #78847d;
+            cursor: not-allowed;
+        }
+
+        .submit:disabled:hover { background: #e7ece9; }
+
+        .submit.is-loading,
+        .submit.is-loading:hover {
+            background: #33c38c;
+            color: #fff;
+            cursor: wait;
+        }
+
+        .submit-content {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+
+        .submit-spinner {
+            width: 12px;
+            height: 12px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-width: 2;
+            animation: spin 800ms linear infinite;
+        }
+
+        .submit-spinner circle { opacity: 0.28; }
+
+        [hidden] { display: none !important; }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .secure-note {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            margin: 14px 0 0;
+            color: #66716b;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .secure-note svg {
+            width: 12px;
+            height: 12px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 1.5;
+        }
+
+        .footer {
+            margin-top: 22px;
+            color: #7d8580;
+            text-align: center;
+            font-size: 11px;
+        }
+
+        @media (max-width: 360px) {
+            .login-card { padding: 26px 20px 22px; }
+            .brand img { width: 108px; }
+            h1 { font-size: 20px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition-duration: 0.01ms !important; }
+            .submit-spinner { animation-duration: 1.8s; }
+        }
+    </style>
+</head>
+<body>
+    <main class="login-layout">
+        <section class="login-card" aria-labelledby="login-title">
+            <div class="brand">
+                <img src="{% static 'css/img/2.png' %}" alt="Riza tus Rizos">
+            </div>
+            <h1 id="login-title">Iniciar Sesión</h1>
+            <p class="intro">Ingrese sus credenciales para acceder al sistema.</p>
+
+            <div class="message-stack" id="form-messages" aria-live="polite" aria-relevant="additions text">
+                {% for message in messages %}
+                    <div class="messages message-{{ message.tags }}" role="{% if 'success' in message.tags %}status{% else %}alert{% endif %}">
+                        {% if 'warning' in message.tags %}
+                            <svg class="message-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5 16 15H2z"></path><path d="M9 6.5v4"></path><path d="M9 13h.01"></path></svg>
+                        {% elif 'success' in message.tags %}
+                            <svg class="message-icon" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="6.5"></circle><path d="m6 9 2 2 4-4"></path></svg>
+                        {% else %}
+                            <svg class="message-icon" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="6.5"></circle><path d="m7 7 4 4m0-4-4 4"></path></svg>
+                        {% endif %}
+                        <span>{{ message }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+
+            <form class="login-form" method="post" action="{% url 'login' %}"{% if acceso_concedido %} hidden{% endif %}>
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+
+                <div class="field">
+                    <label for="{{ form.email.id_for_label }}">Correo electrónico o usuario</label>
+                    {{ form.email }}
+                </div>
+
+                <div class="field">
+                    <label for="{{ form.password.id_for_label }}">Contraseña</label>
+                    <div class="password-wrap">
+                        {{ form.password }}
+                        <button
+                            class="password-toggle"
+                            type="button"
+                            aria-label="Mostrar contraseña"
+                            aria-controls="{{ form.password.id_for_label }}"
+                            aria-pressed="false"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"></path>
+                                <circle cx="12" cy="12" r="2.8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="recovery-row">
+                    <span class="recovery-link">¿Olvidó su contraseña?</span>
+                </div>
+
+                <button class="submit" type="submit" aria-busy="false">
+                    <span class="submit-content submit-label">Iniciar Sesión</span>
+                    <span class="submit-content submit-loading" hidden>
+                        <svg class="submit-spinner" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6"></circle>
+                            <path d="M8 2a6 6 0 0 1 6 6"></path>
+                        </svg>
+                        Iniciando sesión...
+                    </span>
+                </button>
+            </form>
+
+            <template id="required-message-template">
+                <div class="messages message-warning" role="alert">
+                    <svg class="message-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5 16 15H2z"></path><path d="M9 6.5v4"></path><path d="M9 13h.01"></path></svg>
+                    <span>Debe completar todos los campos obligatorios.</span>
+                </div>
+            </template>
+
+            <p class="secure-note">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="3.5" y="7" width="9" height="7" rx="1"></rect>
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path>
+                    <path d="M8 9.5v2"></path>
+                </svg>
+                {% if request.is_secure %}
+                    Conexión segura HTTPS
+                {% else %}
+                    Acceso protegido
+                {% endif %}
+            </p>
+        </section>
+
+        <footer class="footer">© Riza Tus Rizos</footer>
+    </main>
+
+    <script>
+        const password = document.getElementById("{{ form.password.id_for_label }}");
+        const toggle = document.querySelector(".password-toggle");
+        const form = document.querySelector(".login-form");
+        const submit = form.querySelector(".submit");
+        const messages = document.getElementById("form-messages");
+        const requiredMessageTemplate = document.getElementById("required-message-template");
+
+        toggle.addEventListener("click", () => {
+            const showPassword = password.type === "password";
+            password.type = showPassword ? "text" : "password";
+            toggle.setAttribute("aria-label", showPassword ? "Ocultar contraseña" : "Mostrar contraseña");
+            toggle.setAttribute("aria-pressed", String(showPassword));
+            toggle.innerHTML = showPassword
+                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"></path><path d="M10.6 6.1A10.7 10.7 0 0 1 12 6c6.3 0 9.5 6 9.5 6a13 13 0 0 1-3.1 3.8"></path><path d="M6.2 6.2C3.8 7.7 2.5 12 2.5 12s3.2 6 9.5 6c1 0 1.9-.2 2.7-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>'
+                : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.8"></circle></svg>';
+        });
+
+        form.addEventListener("invalid", (event) => {
+            if (!messages.querySelector("[data-client-validation]")) {
+                messages.replaceChildren();
+                const message = requiredMessageTemplate.content.firstElementChild.cloneNode(true);
+                message.dataset.clientValidation = "true";
+                messages.append(message);
+            }
+            event.target.setAttribute("aria-invalid", "true");
+            event.preventDefault();
+        }, true);
+
+        form.addEventListener("input", (event) => {
+            event.target.removeAttribute("aria-invalid");
+            const clientMessage = messages.querySelector("[data-client-validation]");
+            if (clientMessage) {
+                clientMessage.remove();
+            }
+        });
+
+        form.addEventListener("submit", () => {
+            submit.disabled = true;
+            submit.classList.add("is-loading");
+            submit.setAttribute("aria-busy", "true");
+            submit.querySelector(".submit-label").hidden = true;
+            submit.querySelector(".submit-loading").hidden = false;
+        });
+    </script>
+</body>
+</html>

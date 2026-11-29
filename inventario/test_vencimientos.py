@@ -1,9 +1,11 @@
 from datetime import date, timedelta
 
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from cuentas.models import Cuenta
 from .models import Categoria, Lote, Producto, UnidadMedida
 from .servicios_vencimientos import clasificar_vencimiento
 
@@ -81,6 +83,14 @@ class VencimientoTests(SimpleTestCase):
 class AlertasViewTests(TestCase):
 
     def setUp(self):
+        email = "prueba@example.com"
+        usuario = get_user_model().objects.create_user(
+            username=email,
+            email=email,
+        )
+        Cuenta.objects.create(usuario=usuario, correo=email)
+        self.client.force_login(usuario)
+
         categoria = Categoria.objects.create(nombre="Cuidado")
         unidad = UnidadMedida.objects.create(
             nombre="Unidad",

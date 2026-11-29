@@ -63,6 +63,7 @@ class SalidaStockTest(TestCase):
             existencias=10,
         )
         self.responsable = get_user_model().objects.create_user(username="responsable")
+        self.client.force_login(self.responsable)
 
     def test_salida_descuenta_lote_y_actualiza_hu002(self):
         Salida(
