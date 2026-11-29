@@ -5,6 +5,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Riza tus Rizos · Gestión Interna{% endblock %}</title>
+
+    <link rel="icon" type="image/png" href="{% static 'css/img/1.png' %}">
+
     <link rel="stylesheet" href="{% static 'css/estilo.css' %}">
 </head>
 <body>
@@ -21,6 +24,7 @@
             <a href="{% url 'producto_list' %}" class="{% if request.resolver_match.url_name in 'producto_list,producto_create,producto_update' %}active{% endif %}">◇ &nbsp; Productos</a>
             <a href="{% url 'lotes' %}" class="{% if request.resolver_match.url_name == 'lotes' %}active{% endif %}">❖ &nbsp; Lotes</a>
             <a href="{% url 'movimientos' %}" class="{% if request.resolver_match.url_name == 'movimientos' %}active{% endif %}">⇄ &nbsp; Movimientos</a>
+            <a href="{% url 'historial_movimientos' %}" class="{% if request.resolver_match.url_name == 'historial_movimientos' %}active{% endif %}">▤ &nbsp; Historial de movimientos</a>
             <a href="{% url 'alertas' %}" class="{% if request.resolver_match.url_name == 'alertas' %}active{% endif %}">⚠ &nbsp; Alertas de Vencimiento</a>
         </nav>
 

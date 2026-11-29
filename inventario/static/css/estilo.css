@@ -232,24 +232,34 @@ th {
     text-transform: uppercase;
 }
 
-.badge {
+.badge-alerta {
     display: inline-block;
-    padding: 4px 9px;
-    border-radius: 6px;
-    font-size: 11px;
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 12px;
     font-weight: 600;
-    background: #e1f5ec;
-    color: var(--green);
+    color: #ffffff;
+    white-space: nowrap;
 }
 
-.badge.warn {
-    background: #fdf3d8;
-    color: #9b6b00;
+.badge-alerta--vencido {
+    background-color: #dc3545;
 }
 
-.badge.bad {
-    background: #fae1de;
-    color: #9e382e;
+.badge-alerta--tres-meses {
+    background-color: #e67e22;
+}
+
+.badge-alerta--cinco-meses {
+    background-color: #eab308;
+}
+
+.badge-alerta--vigente {
+    background-color: #198754;
+}
+
+.badge-alerta--sin-fecha {
+    background-color: #6c757d;
 }
 
 .messages {

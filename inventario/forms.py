@@ -1,6 +1,40 @@
 from django import forms
 from .models import Lote, Producto, Salida
 
+class LotesForm(forms.ModelForm):
+    class Meta:
+        model = Lote
+        fields = ['producto', 'ubicacion', 'identificador', 'existencias', 'fecha_vencimiento']
+        widgets = {
+            'producto': forms.Select(attrs={'class': 'form-select'}),
+            'ubicacion': forms.Select(attrs={'class': 'form-select'}),
+            'identificador': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. L-2026-001'}),
+            'existencias': forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
+            'fecha_vencimiento': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['producto'].queryset = Producto.objects.filter(esta_activo=True).order_by('nombre')
+        self.fields['producto'].required = True
+        self.fields['ubicacion'].required = True
+        self.fields['identificador'].required = True
+        self.fields['existencias'].required = True
+        self.fields['fecha_vencimiento'].required = False
+
+    def clean_identificador(self):
+        identificador = (self.cleaned_data.get('identificador') or '').strip()
+        if not identificador:
+            raise forms.ValidationError("Debes ingresar un identificador de lote.")
+
+        query = Lote.objects.filter(identificador__iexact=identificador)
+        if self.instance and self.instance.pk:
+            query = query.exclude(pk=self.instance.pk)
+
+        if query.exists():
+            raise forms.ValidationError("Ya existe un lote registrado con este identificador.")
+
+        return identificador
 
 class ProductoForm(forms.ModelForm):
     class Meta:
@@ -73,4 +107,66 @@ class SalidaForm(forms.ModelForm):
         if producto and cantidad is not None and cantidad > producto.stock:
             self.add_error('cantidad', f"Stock insuficiente del producto (disponibles: {producto.stock}).")
 
+        return cleaned_data
+
+
+class LoteChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.identificador} - {obj.producto.nombre}"
+
+
+class MovimientoHistorialForm(forms.Form):
+    TIPO_CHOICES = (
+        ("", "Todos los movimientos"),
+        ("entrada", "Entrada"),
+        ("salida", "Salida"),
+    )
+
+    fecha_desde = forms.DateField(
+        required=False,
+        label="Desde",
+        widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}),
+    )
+    fecha_hasta = forms.DateField(
+        required=False,
+        label="Hasta",
+        widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}),
+    )
+    tipo = forms.ChoiceField(
+        required=False,
+        choices=TIPO_CHOICES,
+        label="Tipo de movimiento",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    producto = forms.ModelChoiceField(
+        required=False,
+        queryset=Producto.objects.order_by("nombre"),
+        empty_label="Todos los productos",
+        label="Producto",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    lote = LoteChoiceField(
+        required=False,
+        queryset=Lote.objects.select_related("producto").order_by("identificador"),
+        empty_label="Todos los lotes",
+        label="Lote",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    buscar = forms.CharField(
+        required=False,
+        label="Buscar",
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Producto, código, lote o responsable",
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        fecha_desde = cleaned_data.get("fecha_desde")
+        fecha_hasta = cleaned_data.get("fecha_hasta")
+        if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
+            self.add_error("fecha_hasta", "La fecha Hasta debe ser igual o posterior a Desde.")
         return cleaned_data

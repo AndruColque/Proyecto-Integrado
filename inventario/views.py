@@ -1,16 +1,18 @@
+import csv
 from datetime import timedelta
 from django.contrib import messages
-from django.contrib.auth import get_user_model
+from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q, Sum
+from django.core.paginator import Paginator
+from django.db.models import CharField, F, Q, Sum, Value
+from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
-from .forms import ProductoForm, SalidaForm
-from .models import Entrada, Lote, Producto, Salida
+from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm, LotesForm
+from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
-
 
 # 0. Panel Principal / Inicio
 def inicio_view(request):
@@ -21,13 +23,43 @@ def inicio_view(request):
 
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=30)
-    
+
     # Contamos alertas activas (lotes vencidos, vencen hoy o próximos hasta 30 días con existencias)
     cantidad_alertas = Lote.objects.filter(
         fecha_vencimiento__isnull=False,
         fecha_vencimiento__lte=limite_alerta,
         existencias__gt=0,
     ).count()
+
+    # Lotes para "Vencimientos a la vista": próximos a vencer (con stock > 0) o vencidos
+    lotes_candidatos = (
+        Lote.objects.select_related("producto")
+        .filter(fecha_vencimiento__isnull=False)
+        .order_by("fecha_vencimiento", "identificador")
+    )
+
+    vencimientos_a_la_vista = []
+    for lote in lotes_candidatos:
+        info = clasificar_vencimiento(lote.fecha_vencimiento, hoy)
+        estado_str = info["estado"]
+
+        if estado_str == "Vencido":
+            etiqueta_badge = "Vencido"
+            badge_tipo = "vencido"
+        elif estado_str == "Vence hoy":
+            etiqueta_badge = "Vence hoy"
+            badge_tipo = "hoy"
+        elif estado_str.startswith("Por vencer") and lote.existencias > 0:
+            etiqueta_badge = "Por vencer"
+            badge_tipo = "por_vencer"
+        else:
+            continue
+
+        lote.etiqueta_badge = etiqueta_badge
+        lote.badge_tipo = badge_tipo
+        vencimientos_a_la_vista.append(lote)
+
+    vencimientos_a_la_vista = vencimientos_a_la_vista[:6]
 
     return render(
         request,
@@ -36,6 +68,7 @@ def inicio_view(request):
             "productos_activos": productos_activos,
             "stock_total": stock_total,
             "cantidad_alertas": cantidad_alertas,
+            "vencimientos_a_la_vista": vencimientos_a_la_vista,
         },
     )
 
@@ -75,6 +108,16 @@ class ProductoCreateView(CreateView):
         messages.success(self.request, "Producto registrado exitosamente.")
         return super().form_valid(form)
 
+# 2.1 Registro de Lotes
+class LotesCreateView(CreateView):
+    model = Lote
+    form_class = LotesForm
+    template_name = 'inventario/formulario_lote.html'
+    success_url = reverse_lazy('lotes')
+
+    def form_valid(self, form):
+        messages.success(self.request, "Lote registrado exitosamente.")
+        return super().form_valid(form)
 
 # 3. Edición de Productos
 class ProductoUpdateView(UpdateView):
@@ -102,28 +145,75 @@ class ProductoDesactivarView(View):
 
         return redirect('producto_list')
 
-# 4.5. Inventario (vista base para dividir de Productos)
+# 4.5. Inventario (Tienda y Peluquería)
 def inventario_view(request):
     query = request.GET.get("q", "").strip()
-    productos = (
+    categoria_id = request.GET.get("categoria", "").strip()
+
+    base_qs = (
         Producto.objects.filter(esta_activo=True)
         .select_related("categoria", "unidad_medida")
+        .prefetch_related("lotes")
         .order_by("nombre")
     )
 
     if query:
-        productos = productos.filter(
+        base_qs = base_qs.filter(
             Q(nombre__icontains=query)
             | Q(codigo__icontains=query)
             | Q(categoria__nombre__icontains=query)
+            | Q(lotes__identificador__icontains=query)
         )
+
+    if categoria_id:
+        base_qs = base_qs.filter(categoria_id=categoria_id)
+
+    productos_tienda = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.TIENDA).distinct())
+    productos_peluqueria = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.PELUQUERIA).distinct())
+    productos_general = list(base_qs)
+
+    for prod in productos_tienda:
+        prod.stock_tienda = sum(
+            lote.existencias for lote in prod.lotes.all() if lote.ubicacion == Lote.Ubicacion.TIENDA
+        )
+
+    for prod in productos_peluqueria:
+        prod.stock_peluqueria = sum(
+            lote.existencias for lote in prod.lotes.all() if lote.ubicacion == Lote.Ubicacion.PELUQUERIA
+        )
+
+    hoy = timezone.localdate()
+    limite_alerta = hoy + timedelta(days=30)
+
+    productos_registrados = Producto.objects.count()
+    unidades_disponibles = Lote.objects.aggregate(total=Sum("existencias"))["total"] or 0
+    lotes_atencion = Lote.objects.filter(
+        fecha_vencimiento__isnull=False,
+        fecha_vencimiento__lte=limite_alerta,
+        existencias__gt=0,
+    ).count()
+    movimientos_registrados = Entrada.objects.count() + Salida.objects.count()
+
+    resumen_general = {
+        "productos_registrados": productos_registrados,
+        "unidades_disponibles": unidades_disponibles,
+        "lotes_atencion": lotes_atencion,
+        "movimientos_registrados": movimientos_registrados,
+    }
+
+    categorias = Categoria.objects.order_by("nombre")
 
     return render(
         request,
         "inventario.html",
         {
-            "productos": productos,
+            "productos_tienda": productos_tienda,
+            "productos_peluqueria": productos_peluqueria,
+            "productos_general": productos_general,
+            "categorias": categorias,
             "query": query,
+            "categoria_id": categoria_id,
+            "resumen_general": resumen_general,
         },
     )
 
@@ -240,13 +330,7 @@ def alertas_view(request):
 
 
 # 6. Registro de Entradas y Salidas (Movimientos)
-def _obtener_responsable(request):
-    if request.user.is_authenticated:
-        return request.user
-    User = get_user_model()
-    return User.objects.order_by("pk").first()
-
-
+@staff_member_required
 def movimientos_view(request):
     productos = Producto.objects.order_by("nombre")
     lotes = Lote.objects.select_related("producto").order_by("producto__nombre", "identificador")
@@ -254,11 +338,7 @@ def movimientos_view(request):
 
     if request.method == "POST":
         tipo = request.POST.get("tipo", "entrada")  # "entrada" o "salida"
-        responsable = _obtener_responsable(request)
-
-        if responsable is None:
-            messages.error(request, "No hay un usuario responsable disponible para registrar el movimiento.")
-            return redirect("movimientos")
+        responsable = request.user
 
         if tipo == "salida":
             salida_form = SalidaForm(request.POST)
@@ -333,3 +413,132 @@ def movimientos_view(request):
             "salida_form": salida_form,
         },
     )
+
+
+def _aplicar_filtros_movimiento(queryset, filtros):
+    if filtros["fecha_desde"]:
+        queryset = queryset.filter(fecha__date__gte=filtros["fecha_desde"])
+    if filtros["fecha_hasta"]:
+        queryset = queryset.filter(fecha__date__lte=filtros["fecha_hasta"])
+    if filtros["producto"]:
+        queryset = queryset.filter(producto_id=filtros["producto"].pk)
+    if filtros["lote"]:
+        queryset = queryset.filter(lote_id=filtros["lote"].pk)
+
+    termino = filtros["buscar"].strip()
+    if termino:
+        queryset = queryset.filter(
+            Q(producto__nombre__icontains=termino)
+            | Q(producto__codigo__icontains=termino)
+            | Q(lote__identificador__icontains=termino)
+            | Q(responsable__username__icontains=termino)
+        )
+    return queryset
+
+
+def _proyectar_movimientos(queryset, tipo):
+    return (
+        queryset.order_by()
+        .annotate(
+            movimiento_id=F("pk"),
+            tipo=Value(tipo, output_field=CharField()),
+            producto_texto=F("producto__nombre"),
+            lote_texto=F("lote__identificador"),
+            responsable_texto=F("responsable__username"),
+        )
+        .values(
+            "movimiento_id",
+            "tipo",
+            "fecha",
+            "cantidad",
+            "producto_texto",
+            "lote_texto",
+            "responsable_texto",
+        )
+    )
+
+
+def _consultar_movimientos(filtros):
+    tipo = filtros["tipo"]
+    movimientos = []
+
+    if tipo in ("", "entrada"):
+        entradas = _aplicar_filtros_movimiento(Entrada.objects.all(), filtros)
+        movimientos.append(_proyectar_movimientos(entradas, "Entrada"))
+
+    if tipo in ("", "salida"):
+        salidas = _aplicar_filtros_movimiento(Salida.objects.all(), filtros)
+        movimientos.append(_proyectar_movimientos(salidas, "Salida"))
+
+    if len(movimientos) == 1:
+        return movimientos[0].order_by("-fecha", "-movimiento_id")
+    return movimientos[0].union(movimientos[1], all=True).order_by(
+        "-fecha", "tipo", "-movimiento_id"
+    )
+
+
+@staff_member_required
+def historial_movimientos_view(request):
+    filtro_form = MovimientoHistorialForm(request.GET)
+    movimientos = _consultar_movimientos(filtro_form.cleaned_data) if filtro_form.is_valid() else []
+    paginator = Paginator(movimientos, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    filtros_query = parametros.urlencode()
+
+    return render(
+        request,
+        "historial_movimientos.html",
+        {
+            "filtro_form": filtro_form,
+            "page_obj": page_obj,
+            "filtros_query": filtros_query,
+            "total_movimientos": paginator.count,
+        },
+    )
+
+
+class _Echo:
+    def write(self, value):
+        return value
+
+
+@staff_member_required
+def exportar_historial_movimientos_view(request):
+    filtro_form = MovimientoHistorialForm(request.GET)
+    if not filtro_form.is_valid():
+        return HttpResponseBadRequest("Los filtros enviados no son válidos.")
+
+    movimientos = _consultar_movimientos(filtro_form.cleaned_data)
+    writer = csv.writer(_Echo())
+    encabezado = (
+        "Tipo de movimiento",
+        "Fecha/Hora",
+        "Cantidad",
+        "Producto",
+        "Lote",
+        "Usuario Responsable",
+    )
+
+    def generar_csv():
+        yield "\ufeff"
+        yield writer.writerow(encabezado)
+        for movimiento in movimientos.iterator(chunk_size=2000):
+            yield writer.writerow(
+                (
+                    movimiento["tipo"],
+                    timezone.localtime(movimiento["fecha"]).isoformat(),
+                    movimiento["cantidad"],
+                    movimiento["producto_texto"],
+                    movimiento["lote_texto"] or "-",
+                    movimiento["responsable_texto"],
+                )
+            )
+
+    response = StreamingHttpResponse(generar_csv(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="historial_movimientos_{timezone.localdate().isoformat()}.csv"'
+    )
+    return response

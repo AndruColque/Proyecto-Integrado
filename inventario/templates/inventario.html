@@ -3,33 +3,170 @@
 {% block title %}Inventario · Riza tus Rizos{% endblock %}
 
 {% block content %}
-    <h1>Control de Inventario</h1>
-    <p class="muted">Consulta los productos y sus existencias actuales.</p>
-
-    <div class="panel">
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Código</th>
-                        <th>Producto</th>
-                        <th>Stock</th>
-                        <th>Estado</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for producto in productos %}
-                        <tr>
-                            <td>{{ producto.codigo }}</td>
-                            <td>{{ producto.nombre }}</td>
-                            <td>{{ producto.stock }}</td>
-                            <td>{{ producto.get_estado_display }}</td>
-                        </tr>
-                    {% empty %}
-                        <tr><td colspan="4" class="muted">No hay productos registrados.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px;">
+        <div>
+            <h1 style="margin-bottom: 4px;">Control de Inventario</h1>
+            <p class="muted" style="margin: 0;">Consulta los productos y sus existencias actuales.</p>
         </div>
+        <div>
+            <a href="{% url 'movimientos' %}" class="btn-primary" style="text-decoration: none; display: inline-block;">
+                Registrar Entrada o Salida
+            </a>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-top: 14px; margin-bottom: 16px;">
+        <h2 style="margin-top: 0; margin-bottom: 12px;">Resumen general</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Productos registrados</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.productos_registrados }}</div>
+                <div class="muted" style="font-size: 0.85rem;">Activos e inactivos</div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Unidades disponibles</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.unidades_disponibles }}</div>
+                <div class="muted" style="font-size: 0.85rem;">En ambas ubicaciones</div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Lotes que requieren atención</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.lotes_atencion }}</div>
+                <div style="margin-top: 6px;">
+                    <a href="{% url 'alertas' %}" class="btn-secondary" style="text-decoration: none; font-size: 0.85rem; padding: 4px 8px; display: inline-block;">
+                        Revisar vencimientos →
+                    </a>
+                </div>
+            </div>
+
+            <div style="border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px;">
+                <div class="muted" style="font-size: 0.9rem;">Movimientos registrados</div>
+                <div style="font-size: 1.6rem; font-weight: 700; margin: 4px 0;">{{ resumen_general.movimientos_registrados }}</div>
+                <div class="muted" style="font-size: 0.85rem;">Entradas y salidas</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom: 16px;">
+        <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                placeholder="Buscar por nombre, código o lote..."
+                style="flex: 2; min-width: 220px;"
+            >
+            <select name="categoria" style="flex: 1; min-width: 180px; padding: 8px; border-radius: 4px; border: 1px solid #ccc;">
+                <option value="">Todas las categorías</option>
+                {% for cat in categorias %}
+                    <option value="{{ cat.id }}" {% if categoria_id == cat.id|stringformat:"s" %}selected{% endif %}>
+                        {{ cat.nombre }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-primary">Buscar</button>
+            {% if query or categoria_id %}
+                <a href="{% url 'inventario' %}" class="btn-secondary">Limpiar</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="panel"  style="margin-bottom: 20px;">
+            <h2 style="margin-top: 0;">Inventario General</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_general %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos registrados con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+    </div>
+    
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start;">
+        
+        <div class="panel">
+            <h2 style="margin-top: 0;">Inventario Tienda</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_tienda %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock_tienda }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos en Tienda con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2 style="margin-top: 0;">Inventario Peluquería</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_peluqueria %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock_peluqueria }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos en Peluquería con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        
+    </div>
+        
     </div>
 {% endblock %}

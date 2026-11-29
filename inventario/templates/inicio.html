@@ -3,6 +3,20 @@
 {% block title %}Dashboard · Riza tus Rizos{% endblock %}
 
 {% block content %}
+    <style>
+        .vencimiento-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .vencimiento-item:last-of-type {
+            border-bottom: none;
+        }
+    </style>
+
     <h1>Panel Principal</h1>
     <p class="muted">Vista general del inventario, alertas y atenciones del salón.</p>
 
@@ -23,4 +37,52 @@
             <small class="muted">Lotes próximos a vencer</small>
         </div>
     </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; margin-top: 18px;">
+        <div class="panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <h2 style="margin: 0;">Vencimientos a la vista</h2>
+                <a href="{% url 'alertas' %}" style="font-size: 0.9rem;">Ver todos</a>
+            </div>
+
+            {% for lote in vencimientos_a_la_vista %}
+                <div class="vencimiento-item">
+                    <div>
+                        <div style="font-weight: 600;">{{ lote.producto.nombre }}</div>
+                        <div class="muted" style="font-size: 0.9rem;">
+                            {{ lote.identificador }} · {{ lote.existencias }} ud. · {{ lote.fecha_vencimiento|date:"d-m-Y" }}
+                        </div>
+                    </div>
+
+                    {% if lote.badge_tipo == 'vencido' %}
+                        <span class="badge-alerta badge-alerta--vencido">{{ lote.etiqueta_badge }}</span>
+                    {% elif lote.badge_tipo == 'hoy' or lote.badge_tipo == 'por_vencer' %}
+                        <span class="badge-alerta badge-alerta--tres-meses">{{ lote.etiqueta_badge }}</span>
+                    {% else %}
+                        <span class="badge-alerta badge-alerta--cinco-meses">{{ lote.etiqueta_badge }}</span>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="muted" style="margin: 0;">No hay lotes vencidos ni próximos a vencer por ahora.</p>
+            {% endfor %}
+        </div>
+
+        <div class="panel">
+            <h2 style="margin-top: 0; margin-bottom: 12px;">Accesos rápidos</h2>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                <a href="{% url 'producto_create' %}" class="btn-secondary" style="text-decoration: none;">
+                    Nuevo producto
+                </a>
+                <a href="{% url 'lotes' %}" class="btn-secondary" style="text-decoration: none;">
+                    Ver lotes
+                </a>
+                <a href="{% url 'movimientos' %}" class="btn-secondary" style="text-decoration: none;">
+                    Ver movimientos
+                </a>
+            </div>
+        </div>
+    </div>
 {% endblock %}
+```[cite: 21]
+
+Guarda `inicio.html` y recarga con **Ctrl + Shift + R** (o revisa en el otro navegador si el CSS sigue en caché). ¿Cómo se ve ahora **Vencimientos a la vista**?

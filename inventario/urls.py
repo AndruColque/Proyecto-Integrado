@@ -5,6 +5,7 @@ from .views import (
     ProductoCreateView,
     ProductoUpdateView,
     ProductoDesactivarView,
+    LotesCreateView,
 )
 
 urlpatterns = [
@@ -16,6 +17,13 @@ urlpatterns = [
     path('productos/<int:pk>/editar/', ProductoUpdateView.as_view(), name='producto_update'),
     path('productos/<int:pk>/desactivar/', ProductoDesactivarView.as_view(), name='producto_desactivar'),
     path('movimientos/', views.movimientos_view, name='movimientos'),
+    path('movimientos/historial/', views.historial_movimientos_view, name='historial_movimientos'),
+    path(
+        'movimientos/historial/exportar/',
+        views.exportar_historial_movimientos_view,
+        name='exportar_historial_movimientos',
+    ),
     path("lotes/", views.lotes_view, name="lotes"),
     path("alertas/", views.alertas_view, name="alertas"),
+    path('lotes/nuevo/', LotesCreateView.as_view(), name='lotes_create'),
 ]
