@@ -72,7 +72,39 @@
         </form>
     </div>
 
+    <div class="panel"  style="margin-bottom: 20px;">
+            <h2 style="margin-top: 0;">Inventario General</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos_general %}
+                            <tr>
+                                <td>{{ producto.codigo }}</td>
+                                <td>{{ producto.nombre }}</td>
+                                <td>{{ producto.stock }}</td>
+                                <td>{{ producto.get_estado_display }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="muted">No hay productos registrados con estos filtros.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+    </div>
+    
+
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start;">
+        
         <div class="panel">
             <h2 style="margin-top: 0;">Inventario Tienda</h2>
             <div class="table-wrap">
@@ -132,5 +164,9 @@
                 </table>
             </div>
         </div>
+
+        
+    </div>
+        
     </div>
 {% endblock %}

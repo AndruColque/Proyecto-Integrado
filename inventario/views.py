@@ -10,8 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
-from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm
-from .forms import ProductoForm, SalidaForm, LotesForm
+from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm, LotesForm
 from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
 
@@ -171,6 +170,7 @@ def inventario_view(request):
 
     productos_tienda = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.TIENDA).distinct())
     productos_peluqueria = list(base_qs.filter(lotes__ubicacion=Lote.Ubicacion.PELUQUERIA).distinct())
+    productos_general = list(base_qs)
 
     for prod in productos_tienda:
         prod.stock_tienda = sum(
@@ -209,6 +209,7 @@ def inventario_view(request):
         {
             "productos_tienda": productos_tienda,
             "productos_peluqueria": productos_peluqueria,
+            "productos_general": productos_general,
             "categorias": categorias,
             "query": query,
             "categoria_id": categoria_id,
