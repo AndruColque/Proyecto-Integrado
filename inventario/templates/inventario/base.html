@@ -12,7 +12,7 @@
 </head>
 <body>
 
-    <aside id="sidebar">
+    <aside id="sidebar" aria-label="Menú principal">
         <div class="brand">
             <img src="{% static 'css/img/2.png' %}" alt=" Riza tus Rizos">
             <small>Gestión Interna</small>
@@ -37,10 +37,24 @@
         </div>
     </aside>
 
+    <div
+        id="sidebar-backdrop"
+        class="sidebar-backdrop"
+        aria-hidden="true"
+        hidden
+    ></div>
+
     <main>
         <header>
             <div style="display: flex; align-items: center; gap: 12px;">
-                <button type="button" class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+                <button
+                    id="mobile-menu-toggle"
+                    class="mobile-menu-btn"
+                    type="button"
+                    aria-label="Abrir menú"
+                    aria-controls="sidebar"
+                    aria-expanded="false"
+                >☰</button>
                 <span class="muted" style="font-size: 12px; text-transform: uppercase;"> Riza tus Rizos</span>
             </div>
             <div>
@@ -59,5 +73,72 @@
         {% block content %}{% endblock %}
     </main>
 
+    <script>
+        (() => {
+            const sidebar = document.getElementById("sidebar");
+            const menuToggle = document.getElementById("mobile-menu-toggle");
+            const backdrop = document.getElementById("sidebar-backdrop");
+            const mobileViewport = window.matchMedia("(max-width: 900px)");
+
+            const closeMenu = (restoreFocus = false) => {
+                sidebar.classList.remove("open");
+                backdrop.hidden = true;
+                menuToggle.setAttribute("aria-expanded", "false");
+                menuToggle.setAttribute("aria-label", "Abrir menú");
+                if (restoreFocus) {
+                    menuToggle.focus();
+                }
+            };
+
+            const openMenu = () => {
+                if (!mobileViewport.matches) {
+                    return;
+                }
+                sidebar.classList.add("open");
+                backdrop.hidden = false;
+                menuToggle.setAttribute("aria-expanded", "true");
+                menuToggle.setAttribute("aria-label", "Cerrar menú");
+                const firstLink = sidebar.querySelector("nav a");
+                if (firstLink) {
+                    firstLink.focus();
+                }
+            };
+
+            menuToggle.addEventListener("click", () => {
+                if (sidebar.classList.contains("open")) {
+                    closeMenu();
+                } else {
+                    openMenu();
+                }
+            });
+
+            document.addEventListener("click", (event) => {
+                if (
+                    sidebar.classList.contains("open")
+                    && event.target instanceof Node
+                    && !sidebar.contains(event.target)
+                    && !menuToggle.contains(event.target)
+                ) {
+                    closeMenu();
+                }
+            }, true);
+
+            document.addEventListener("keydown", (event) => {
+                if (event.key === "Escape" && sidebar.classList.contains("open")) {
+                    closeMenu(true);
+                }
+            });
+
+            sidebar.querySelectorAll("nav a").forEach((link) => {
+                link.addEventListener("click", () => closeMenu());
+            });
+
+            mobileViewport.addEventListener("change", (event) => {
+                if (!event.matches) {
+                    closeMenu();
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

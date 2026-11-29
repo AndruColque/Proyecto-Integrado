@@ -280,6 +280,19 @@ th {
     display: none;
 }
 
+.sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgb(0 0 0 / 42%);
+    pointer-events: none;
+}
+
+.sidebar-backdrop[hidden] {
+    display: none;
+}
+
 @media (max-width: 900px) {
     aside {
         transform: translateX(-100%);
@@ -308,6 +321,10 @@ th {
         border-radius: 8px;
         font-size: 16px;
         cursor: pointer;
+    }
+
+    .sidebar-backdrop:not([hidden]) {
+        display: block;
     }
 }
 
