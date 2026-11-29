@@ -15,24 +15,6 @@
         .vencimiento-item:last-of-type {
             border-bottom: none;
         }
-        .badge-vencimiento {
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            white-space: nowrap;
-        }
-        .badge-vencido {
-            background: #fee2e2;
-            color: #991b1b;
-        }
-        .badge-hoy {
-            background: #ffedd5;
-            color: #9a3412;
-        }
-        .badge-por-vencer {
-            background: #fef3c7;
-            color: #92400e;
-        }
     </style>
 
     <h1>Panel Principal</h1>
@@ -73,11 +55,11 @@
                     </div>
 
                     {% if lote.badge_tipo == 'vencido' %}
-                        <span class="badge-vencimiento badge-vencido">{{ lote.etiqueta_badge }}</span>
-                    {% elif lote.badge_tipo == 'hoy' %}
-                        <span class="badge-vencimiento badge-hoy">{{ lote.etiqueta_badge }}</span>
+                        <span class="badge-alerta badge-alerta--vencido">{{ lote.etiqueta_badge }}</span>
+                    {% elif lote.badge_tipo == 'hoy' or lote.badge_tipo == 'por_vencer' %}
+                        <span class="badge-alerta badge-alerta--tres-meses">{{ lote.etiqueta_badge }}</span>
                     {% else %}
-                        <span class="badge-vencimiento badge-por-vencer">{{ lote.etiqueta_badge }}</span>
+                        <span class="badge-alerta badge-alerta--cinco-meses">{{ lote.etiqueta_badge }}</span>
                     {% endif %}
                 </div>
             {% empty %}
@@ -101,3 +83,6 @@
         </div>
     </div>
 {% endblock %}
+```[cite: 21]
+
+Guarda `inicio.html` y recarga con **Ctrl + Shift + R** (o revisa en el otro navegador si el CSS sigue en caché). ¿Cómo se ve ahora **Vencimientos a la vista**?

@@ -3,8 +3,18 @@
 {% block title %}Lotes · Riza tus Rizos{% endblock %}
 
 {% block content %}
-    <h1>Gestión de Lotes</h1>
-    <p class="muted">Control de lotes, existencias y fechas de vencimiento.</p>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px;">
+
+    <div>
+            <h1>Gestión de Lotes</h1>
+            <p class="muted">Control de lotes, existencias y fechas de vencimiento.</p>
+    </div>
+
+     <a href="{% url 'lotes_create' %}" class="btn-primary">+ Nuevo Lote</a>
+
+</div>
+    
+
 
     <div class="panel" style="margin-bottom: 16px;">
         <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -16,6 +26,7 @@
                 style="flex: 1; min-width: 240px;"
             >
             <button type="submit" class="btn-primary">Buscar</button>
+            
             {% if query %}
                 <a href="{% url 'lotes' %}" class="btn-secondary">Limpiar</a>
             {% endif %}
@@ -36,24 +47,12 @@
                 </thead>
                 <tbody>
                     {% for lote in lotes %}
-                        {% if lote.fecha_vencimiento and lote.fecha_vencimiento < hoy %}
-                            <tr style="background-color: #fff7f6;">
-                        {% elif lote.fecha_vencimiento and lote.fecha_vencimiento >= hoy and lote.fecha_vencimiento <= limite_alerta and lote.existencias > 0 %}
-                            <tr style="background-color: #fffdf5;">
-                        {% else %}
-                            <tr>
-                        {% endif %}
-                            <td><strong>{{ lote.identificador }}</strong></td>
+                        <tr>
+                            <td>{{ lote.identificador }}</td>
                             <td>{{ lote.producto.nombre }}</td>
                             <td>
                                 {% if lote.fecha_vencimiento %}
-                                    {% if lote.fecha_vencimiento < hoy %}
-                                        <span style="color: #9e382e; font-weight: 700;">{{ lote.fecha_vencimiento|date:"d/m/Y" }}</span>
-                                    {% elif lote.fecha_vencimiento >= hoy and lote.fecha_vencimiento <= limite_alerta and lote.existencias > 0 %}
-                                        <span style="color: #9b6b00; font-weight: 700;">{{ lote.fecha_vencimiento|date:"d/m/Y" }}</span>
-                                    {% else %}
-                                        {{ lote.fecha_vencimiento|date:"d/m/Y" }}
-                                    {% endif %}
+                                    {{ lote.fecha_vencimiento|date:"d/m/Y" }}
                                 {% else %}
                                     <span class="muted">Sin vencimiento</span>
                                 {% endif %}
@@ -61,11 +60,13 @@
                             <td>{{ lote.existencias }}</td>
                             <td>
                                 {% if lote.fecha_vencimiento and lote.fecha_vencimiento < hoy %}
-                                    <span class="badge bad">Vencido</span>
+                                    <span class="badge-alerta badge-alerta--vencido">Vencido</span>
                                 {% elif lote.fecha_vencimiento and lote.fecha_vencimiento >= hoy and lote.fecha_vencimiento <= limite_alerta and lote.existencias > 0 %}
-                                    <span class="badge warn">⚠ Próximo a vencer</span>
+                                    <span class="badge-alerta badge-alerta--tres-meses">Próximo a vencer</span>
+                                {% elif not lote.fecha_vencimiento %}
+                                    <span class="badge-alerta badge-alerta--sin-fecha">{{ lote.get_estado_display }}</span>
                                 {% else %}
-                                    <span class="badge">{{ lote.get_estado_display }}</span>
+                                    <span class="badge-alerta badge-alerta--vigente">{{ lote.get_estado_display }}</span>
                                 {% endif %}
                             </td>
                         </tr>
@@ -85,3 +86,8 @@
         </div>
     </div>
 {% endblock %}
+```[cite: 19]
+
+*(Si en tu modelo `Lote`, `get_estado_display()` devuelve `"Por vencer · entre 3 y 5 meses"` o algo similar en algún caso vigente/próximo, puedes cambiar esa rama a `badge-alerta--cinco-meses` o avisarme cómo se llama el choice en `models.py` para dejarlo exacto).*
+
+Guarda `lotes.html` y recarga con **Ctrl + Shift + R** (o en el otro navegador si ves caché). ¿Qué tal queda?

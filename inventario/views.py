@@ -11,6 +11,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
 from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm
+from .forms import ProductoForm, SalidaForm, LotesForm
 from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
 
@@ -108,6 +109,16 @@ class ProductoCreateView(CreateView):
         messages.success(self.request, "Producto registrado exitosamente.")
         return super().form_valid(form)
 
+# 2.1 Registro de Lotes
+class LotesCreateView(CreateView):
+    model = Lote
+    form_class = LotesForm
+    template_name = 'inventario/formulario_lote.html'
+    success_url = reverse_lazy('lotes')
+
+    def form_valid(self, form):
+        messages.success(self.request, "Lote registrado exitosamente.")
+        return super().form_valid(form)
 
 # 3. Edición de Productos
 class ProductoUpdateView(UpdateView):

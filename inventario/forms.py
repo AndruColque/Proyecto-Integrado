@@ -1,6 +1,40 @@
 from django import forms
 from .models import Lote, Producto, Salida
 
+class LotesForm(forms.ModelForm):
+    class Meta:
+        model = Lote
+        fields = ['producto', 'ubicacion', 'identificador', 'existencias', 'fecha_vencimiento']
+        widgets = {
+            'producto': forms.Select(attrs={'class': 'form-select'}),
+            'ubicacion': forms.Select(attrs={'class': 'form-select'}),
+            'identificador': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. L-2026-001'}),
+            'existencias': forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
+            'fecha_vencimiento': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['producto'].queryset = Producto.objects.filter(esta_activo=True).order_by('nombre')
+        self.fields['producto'].required = True
+        self.fields['ubicacion'].required = True
+        self.fields['identificador'].required = True
+        self.fields['existencias'].required = True
+        self.fields['fecha_vencimiento'].required = False
+
+    def clean_identificador(self):
+        identificador = (self.cleaned_data.get('identificador') or '').strip()
+        if not identificador:
+            raise forms.ValidationError("Debes ingresar un identificador de lote.")
+
+        query = Lote.objects.filter(identificador__iexact=identificador)
+        if self.instance and self.instance.pk:
+            query = query.exclude(pk=self.instance.pk)
+
+        if query.exists():
+            raise forms.ValidationError("Ya existe un lote registrado con este identificador.")
+
+        return identificador
 
 class ProductoForm(forms.ModelForm):
     class Meta:
