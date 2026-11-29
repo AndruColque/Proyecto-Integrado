@@ -1,13 +1,16 @@
+import csv
 from datetime import timedelta
 from django.contrib import messages
-from django.contrib.auth import get_user_model
+from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q, Sum
+from django.core.paginator import Paginator
+from django.db.models import CharField, F, Q, Sum, Value
+from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
-from .forms import ProductoForm, SalidaForm
+from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm
 from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
 
@@ -315,13 +318,7 @@ def alertas_view(request):
 
 
 # 6. Registro de Entradas y Salidas (Movimientos)
-def _obtener_responsable(request):
-    if request.user.is_authenticated:
-        return request.user
-    User = get_user_model()
-    return User.objects.order_by("pk").first()
-
-
+@staff_member_required
 def movimientos_view(request):
     productos = Producto.objects.order_by("nombre")
     lotes = Lote.objects.select_related("producto").order_by("producto__nombre", "identificador")
@@ -329,11 +326,7 @@ def movimientos_view(request):
 
     if request.method == "POST":
         tipo = request.POST.get("tipo", "entrada")  # "entrada" o "salida"
-        responsable = _obtener_responsable(request)
-
-        if responsable is None:
-            messages.error(request, "No hay un usuario responsable disponible para registrar el movimiento.")
-            return redirect("movimientos")
+        responsable = request.user
 
         if tipo == "salida":
             salida_form = SalidaForm(request.POST)
@@ -408,3 +401,132 @@ def movimientos_view(request):
             "salida_form": salida_form,
         },
     )
+
+
+def _aplicar_filtros_movimiento(queryset, filtros):
+    if filtros["fecha_desde"]:
+        queryset = queryset.filter(fecha__date__gte=filtros["fecha_desde"])
+    if filtros["fecha_hasta"]:
+        queryset = queryset.filter(fecha__date__lte=filtros["fecha_hasta"])
+    if filtros["producto"]:
+        queryset = queryset.filter(producto_id=filtros["producto"].pk)
+    if filtros["lote"]:
+        queryset = queryset.filter(lote_id=filtros["lote"].pk)
+
+    termino = filtros["buscar"].strip()
+    if termino:
+        queryset = queryset.filter(
+            Q(producto__nombre__icontains=termino)
+            | Q(producto__codigo__icontains=termino)
+            | Q(lote__identificador__icontains=termino)
+            | Q(responsable__username__icontains=termino)
+        )
+    return queryset
+
+
+def _proyectar_movimientos(queryset, tipo):
+    return (
+        queryset.order_by()
+        .annotate(
+            movimiento_id=F("pk"),
+            tipo=Value(tipo, output_field=CharField()),
+            producto_texto=F("producto__nombre"),
+            lote_texto=F("lote__identificador"),
+            responsable_texto=F("responsable__username"),
+        )
+        .values(
+            "movimiento_id",
+            "tipo",
+            "fecha",
+            "cantidad",
+            "producto_texto",
+            "lote_texto",
+            "responsable_texto",
+        )
+    )
+
+
+def _consultar_movimientos(filtros):
+    tipo = filtros["tipo"]
+    movimientos = []
+
+    if tipo in ("", "entrada"):
+        entradas = _aplicar_filtros_movimiento(Entrada.objects.all(), filtros)
+        movimientos.append(_proyectar_movimientos(entradas, "Entrada"))
+
+    if tipo in ("", "salida"):
+        salidas = _aplicar_filtros_movimiento(Salida.objects.all(), filtros)
+        movimientos.append(_proyectar_movimientos(salidas, "Salida"))
+
+    if len(movimientos) == 1:
+        return movimientos[0].order_by("-fecha", "-movimiento_id")
+    return movimientos[0].union(movimientos[1], all=True).order_by(
+        "-fecha", "tipo", "-movimiento_id"
+    )
+
+
+@staff_member_required
+def historial_movimientos_view(request):
+    filtro_form = MovimientoHistorialForm(request.GET)
+    movimientos = _consultar_movimientos(filtro_form.cleaned_data) if filtro_form.is_valid() else []
+    paginator = Paginator(movimientos, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    filtros_query = parametros.urlencode()
+
+    return render(
+        request,
+        "historial_movimientos.html",
+        {
+            "filtro_form": filtro_form,
+            "page_obj": page_obj,
+            "filtros_query": filtros_query,
+            "total_movimientos": paginator.count,
+        },
+    )
+
+
+class _Echo:
+    def write(self, value):
+        return value
+
+
+@staff_member_required
+def exportar_historial_movimientos_view(request):
+    filtro_form = MovimientoHistorialForm(request.GET)
+    if not filtro_form.is_valid():
+        return HttpResponseBadRequest("Los filtros enviados no son válidos.")
+
+    movimientos = _consultar_movimientos(filtro_form.cleaned_data)
+    writer = csv.writer(_Echo())
+    encabezado = (
+        "Tipo de movimiento",
+        "Fecha/Hora",
+        "Cantidad",
+        "Producto",
+        "Lote",
+        "Usuario Responsable",
+    )
+
+    def generar_csv():
+        yield "\ufeff"
+        yield writer.writerow(encabezado)
+        for movimiento in movimientos.iterator(chunk_size=2000):
+            yield writer.writerow(
+                (
+                    movimiento["tipo"],
+                    timezone.localtime(movimiento["fecha"]).isoformat(),
+                    movimiento["cantidad"],
+                    movimiento["producto_texto"],
+                    movimiento["lote_texto"] or "-",
+                    movimiento["responsable_texto"],
+                )
+            )
+
+    response = StreamingHttpResponse(generar_csv(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="historial_movimientos_{timezone.localdate().isoformat()}.csv"'
+    )
+    return response

@@ -1,0 +1,101 @@
+{% extends 'inventario/base.html' %}
+
+{% block title %}Historial de movimientos · Riza tus Rizos{% endblock %}
+
+{% block content %}
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+        <div>
+            <h1 style="margin-bottom: 4px;">Historial de movimientos</h1>
+            <p class="muted" style="margin: 0;">Consulta y exporta las entradas y salidas registradas.</p>
+        </div>
+        <a href="{% url 'exportar_historial_movimientos' %}?{{ filtros_query }}" class="btn-primary">
+            Exportar CSV
+        </a>
+    </div>
+
+    <div class="panel" style="margin-bottom: 16px;">
+        <form method="get">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end;">
+                <div>
+                    <label for="{{ filtro_form.fecha_desde.id_for_label }}">{{ filtro_form.fecha_desde.label }}</label>
+                    {{ filtro_form.fecha_desde }}
+                    {% for error in filtro_form.fecha_desde.errors %}<small style="color: #b91c1c;">{{ error }}</small>{% endfor %}
+                </div>
+                <div>
+                    <label for="{{ filtro_form.fecha_hasta.id_for_label }}">{{ filtro_form.fecha_hasta.label }}</label>
+                    {{ filtro_form.fecha_hasta }}
+                    {% for error in filtro_form.fecha_hasta.errors %}<small style="color: #b91c1c;">{{ error }}</small>{% endfor %}
+                </div>
+                <div>
+                    <label for="{{ filtro_form.tipo.id_for_label }}">{{ filtro_form.tipo.label }}</label>
+                    {{ filtro_form.tipo }}
+                </div>
+                <div>
+                    <label for="{{ filtro_form.producto.id_for_label }}">{{ filtro_form.producto.label }}</label>
+                    {{ filtro_form.producto }}
+                </div>
+                <div>
+                    <label for="{{ filtro_form.lote.id_for_label }}">{{ filtro_form.lote.label }}</label>
+                    {{ filtro_form.lote }}
+                </div>
+                <div>
+                    <label for="{{ filtro_form.buscar.id_for_label }}">{{ filtro_form.buscar.label }}</label>
+                    {{ filtro_form.buscar }}
+                </div>
+            </div>
+            {% if filtro_form.non_field_errors %}
+                <div class="alert-msg" style="margin-top: 10px;">
+                    {% for error in filtro_form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+            {% endif %}
+            <div style="display: flex; gap: 8px; margin-top: 12px;">
+                <button type="submit" class="btn-primary">Aplicar filtros</button>
+                <a href="{% url 'historial_movimientos' %}" class="btn-secondary">Limpiar</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="panel">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tipo de movimiento</th>
+                        <th>Fecha/Hora</th>
+                        <th>Cantidad</th>
+                        <th>Producto</th>
+                        <th>Lote</th>
+                        <th>Usuario Responsable</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for movimiento in page_obj %}
+                        <tr>
+                            <td>{{ movimiento.tipo }}</td>
+                            <td>{{ movimiento.fecha|date:"d/m/Y H:i:s" }}</td>
+                            <td>{% if movimiento.tipo == "Entrada" %}+{% else %}-{% endif %}{{ movimiento.cantidad }}</td>
+                            <td>{{ movimiento.producto_texto }}</td>
+                            <td>{{ movimiento.lote_texto|default:"-" }}</td>
+                            <td>{{ movimiento.responsable_texto }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="muted">No hay movimientos que coincidan con los filtros.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px;">
+            <span class="muted">{{ total_movimientos }} movimiento(s)</span>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                {% if page_obj.has_previous %}
+                    <a class="btn-secondary" href="?{{ filtros_query }}{% if filtros_query %}&{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+                {% endif %}
+                <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                    <a class="btn-secondary" href="?{{ filtros_query }}{% if filtros_query %}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock %}

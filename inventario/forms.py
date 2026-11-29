@@ -74,3 +74,65 @@ class SalidaForm(forms.ModelForm):
             self.add_error('cantidad', f"Stock insuficiente del producto (disponibles: {producto.stock}).")
 
         return cleaned_data
+
+
+class LoteChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.identificador} - {obj.producto.nombre}"
+
+
+class MovimientoHistorialForm(forms.Form):
+    TIPO_CHOICES = (
+        ("", "Todos los movimientos"),
+        ("entrada", "Entrada"),
+        ("salida", "Salida"),
+    )
+
+    fecha_desde = forms.DateField(
+        required=False,
+        label="Desde",
+        widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}),
+    )
+    fecha_hasta = forms.DateField(
+        required=False,
+        label="Hasta",
+        widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}),
+    )
+    tipo = forms.ChoiceField(
+        required=False,
+        choices=TIPO_CHOICES,
+        label="Tipo de movimiento",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    producto = forms.ModelChoiceField(
+        required=False,
+        queryset=Producto.objects.order_by("nombre"),
+        empty_label="Todos los productos",
+        label="Producto",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    lote = LoteChoiceField(
+        required=False,
+        queryset=Lote.objects.select_related("producto").order_by("identificador"),
+        empty_label="Todos los lotes",
+        label="Lote",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    buscar = forms.CharField(
+        required=False,
+        label="Buscar",
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Producto, código, lote o responsable",
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        fecha_desde = cleaned_data.get("fecha_desde")
+        fecha_hasta = cleaned_data.get("fecha_hasta")
+        if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
+            self.add_error("fecha_hasta", "La fecha Hasta debe ser igual o posterior a Desde.")
+        return cleaned_data

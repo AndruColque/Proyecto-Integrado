@@ -42,10 +42,16 @@ class LoteAdmin(admin.ModelAdmin):
 
 
 class MovimientoAdmin(admin.ModelAdmin):
+    exclude = ("responsable",)
     list_display = ("id", "producto", "lote", "cantidad", "fecha", "responsable")
     list_filter = ("fecha", "responsable")
     search_fields = ("producto__nombre", "lote__identificador")
     list_select_related = ("producto", "lote", "responsable")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.responsable = request.user
+        super().save_model(request, obj, form, change)
 
     def has_change_permission(self, request, obj=None):
         return False

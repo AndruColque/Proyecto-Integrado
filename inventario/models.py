@@ -251,6 +251,8 @@ class Salida(models.Model):
     def save(self, *args, **kwargs):
         if self.pk:
             raise ValidationError("Las salidas no se pueden modificar. Registra una entrada para corregir.")
+        self._state.fields_cache.pop("lote", None)
+        self._state.fields_cache.pop("producto", None)
         self.full_clean()
         with transaction.atomic():
             lote = Lote.objects.select_for_update().get(pk=self.lote_id)
