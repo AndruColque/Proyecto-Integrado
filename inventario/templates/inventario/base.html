@@ -25,8 +25,11 @@
         </nav>
 
         <div class="profile">
-            <strong>Sandra Ceron</strong><br>
-            <span>Salon - Tocopilla</span>
+            <strong>{{ request.user.email }}</strong><br>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button class="btn-secondary" type="submit">Cerrar sesión</button>
+            </form>
         </div>
     </aside>
 
