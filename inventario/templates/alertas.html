@@ -68,17 +68,12 @@
                 </thead>
                 <tbody>
                     {% for lote in lotes %}
-                        <tr
-                            {% if lote.alerta_tipo == "vencido" %}style="background-color: #fff7f6;"
-                            {% elif lote.alerta_tipo == "hoy" or lote.alerta_tipo == "tres_meses" %}style="background-color: #fffaf2;"
-                            {% elif lote.alerta_tipo == "cinco_meses" %}style="background-color: #fffdf5;"
-                            {% endif %}
-                        >
+                        <tr>
                             <td>
                                 <strong>{{ lote.producto.nombre }}</strong><br>
                                 <span class="muted" style="font-size: 12px;">{{ lote.producto.codigo }} · {{ lote.producto.categoria.nombre }}</span>
                             </td>
-                            <td><strong>{{ lote.identificador }}</strong></td>
+                            <td>{{ lote.identificador }}</td>
                             <td>
                                 {% if lote.fecha_vencimiento %}
                                     {{ lote.fecha_vencimiento|date:"d/m/Y" }}
@@ -102,17 +97,18 @@
                                 {% endif %}
                             </td>
                             <td>{{ lote.existencias }}</td>
+                            <!-- AQUÍ VA EL BLOQUE DE ESTADO -->
                             <td>
                                 {% if lote.alerta_tipo == "vencido" %}
-                                    <span class="badge bad" style="color: #dc3545;">● Vencido</span>
+                                    <span class="badge-alerta badge-alerta--vencido">Vencido</span>
                                 {% elif lote.alerta_tipo == "hoy" or lote.alerta_tipo == "tres_meses" %}
-                                    <span class="badge warn" style="color: #e67e22;">● {{ lote.estado_etiqueta }}</span>
+                                    <span class="badge-alerta badge-alerta--tres-meses">{{ lote.estado_etiqueta }}</span>
                                 {% elif lote.alerta_tipo == "cinco_meses" %}
-                                    <span class="badge warn" style="color: #856404;">● {{ lote.estado_etiqueta }}</span>
+                                    <span class="badge-alerta badge-alerta--cinco-meses">{{ lote.estado_etiqueta }}</span>
                                 {% elif lote.alerta_tipo == "vigente" %}
-                                    <span class="badge" style="color: #198754;">● {{ lote.estado_etiqueta }}</span>
+                                    <span class="badge-alerta badge-alerta--vigente">{{ lote.estado_etiqueta }}</span>
                                 {% else %}
-                                    <span class="badge" style="color: #6c757d;">● {{ lote.estado_etiqueta }}</span>
+                                    <span class="badge-alerta badge-alerta--sin-fecha">{{ lote.estado_etiqueta }}</span>
                                 {% endif %}
                             </td>
                         </tr>
