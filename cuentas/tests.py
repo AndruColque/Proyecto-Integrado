@@ -183,7 +183,7 @@ class LoginTests(TestCase):
             IntentoInicioSesion.Resultado.EXITOSO,
         )
 
-    def test_superusuario_sin_correo_no_omite_el_perfil_cuando_cuentas_esta_migrada(self):
+    def test_superusuario_sin_correo_puede_ingresar_por_usuario_cuando_cuentas_esta_migrada(self):
         admin = get_user_model().objects.create_superuser(
             username="admin",
             email="",
@@ -195,9 +195,31 @@ class LoginTests(TestCase):
             {"email": admin.username, "password": self.password},
         )
 
+        self.assertContains(response, "Acceso concedido. Redirigiendo al panel principal...")
+        self.assertEqual(self.client.session["_auth_user_id"], str(admin.pk))
+        self.assertFalse(Cuenta.objects.filter(usuario=admin).exists())
+        intento = IntentoInicioSesion.objects.get()
+        self.assertEqual(intento.resultado, IntentoInicioSesion.Resultado.EXITOSO)
+        self.assertIsNone(intento.cuenta)
+
+    def test_superusuario_sin_correo_no_autentica_con_contrasena_incorrecta(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="",
+            password=self.password,
+        )
+
+        response = self.client.post(
+            reverse("login"),
+            {"email": admin.username, "password": "Incorrecta2026!"},
+        )
+
         self.assertContains(response, "Usuario o contraseña incorrectos.")
         self.assertNotIn("_auth_user_id", self.client.session)
-        self.assertFalse(Cuenta.objects.filter(usuario=admin).exists())
+        self.assertEqual(
+            IntentoInicioSesion.objects.get().resultado,
+            IntentoInicioSesion.Resultado.CONTRASENA_INCORRECTA,
+        )
 
     def test_pantalla_login_muestra_marca_y_controles_del_diseno(self):
         response = self.client.get(reverse("login"))

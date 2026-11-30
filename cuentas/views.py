@@ -191,6 +191,7 @@ def login_view(request):
     resultado = None
     usuario = None
     ahora = timezone.now()
+    usuario_por_nombre = None
 
     with transaction.atomic():
         if correo is not None:
@@ -224,7 +225,22 @@ def login_view(request):
                 if cuenta is None and usuario_por_nombre.is_superuser:
                     cuenta = _obtener_cuenta_superusuario(usuario_por_nombre)
 
-        if cuenta is None:
+        if (
+            cuenta is None
+            and usuario_por_nombre is not None
+            and usuario_por_nombre.is_superuser
+            and not usuario_por_nombre.email.strip()
+        ):
+            if not usuario_por_nombre.is_active:
+                resultado = IntentoInicioSesion.Resultado.CUENTA_INACTIVA
+            elif usuario_por_nombre.check_password(contrasena):
+                usuario = usuario_por_nombre
+                if usuario._password is not None:
+                    usuario.save(update_fields=("password",))
+                resultado = IntentoInicioSesion.Resultado.EXITOSO
+            else:
+                resultado = IntentoInicioSesion.Resultado.CONTRASENA_INCORRECTA
+        elif cuenta is None:
             if correo is None and "@" in identificador:
                 resultado = IntentoInicioSesion.Resultado.CORREO_INVALIDO
             else:
