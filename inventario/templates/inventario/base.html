@@ -30,7 +30,7 @@
 
         <div class="profile">
             <strong>{{ request.user.email }}</strong><br>
-            <form method="post" action="{% url 'logout' %}">
+            <form id="logout-form" method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
                 <button class="btn-secondary" type="submit">Cerrar sesión</button>
             </form>
@@ -78,6 +78,7 @@
             const sidebar = document.getElementById("sidebar");
             const menuToggle = document.getElementById("mobile-menu-toggle");
             const backdrop = document.getElementById("sidebar-backdrop");
+            const logoutForm = document.getElementById("logout-form");
             const mobileViewport = window.matchMedia("(max-width: 900px)");
 
             const closeMenu = (restoreFocus = false) => {
@@ -138,6 +139,43 @@
                     closeMenu();
                 }
             });
+
+            const idleTimeout = 15 * 60 * 1000;
+            const lastRequestKey = "riza-session-last-request";
+            let lastRequestAt = Date.now();
+            let idleTimer;
+
+            const scheduleIdleLogout = (timestamp) => {
+                lastRequestAt = Math.max(lastRequestAt, timestamp);
+                window.clearTimeout(idleTimer);
+                const remaining = idleTimeout - (Date.now() - lastRequestAt);
+                if (remaining <= 0) {
+                    logoutForm.requestSubmit();
+                    return;
+                }
+                idleTimer = window.setTimeout(
+                    () => scheduleIdleLogout(lastRequestAt),
+                    remaining
+                );
+            };
+
+            window.addEventListener("storage", (event) => {
+                if (event.key === lastRequestKey && event.newValue) {
+                    const timestamp = Number(event.newValue);
+                    if (Number.isFinite(timestamp)) {
+                        scheduleIdleLogout(timestamp);
+                    }
+                }
+            });
+
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden) {
+                    scheduleIdleLogout(lastRequestAt);
+                }
+            });
+
+            localStorage.setItem(lastRequestKey, String(lastRequestAt));
+            scheduleIdleLogout(lastRequestAt);
         })();
     </script>
 </body>

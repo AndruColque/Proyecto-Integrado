@@ -1,8 +1,10 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.sessions.models import Session
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -120,6 +122,30 @@ class LoginTests(TestCase):
         )
         self.assertEqual(self.client.session["_auth_user_id"], str(cuenta.usuario_id))
         self.assertEqual(cuenta.usuario.password.split("$", 1)[0], "bcrypt_sha256")
+
+    def test_sesion_inactiva_expira_despues_de_15_minutos(self):
+        cuenta = self.crear_cuenta()
+        response = self.client.post(
+            reverse("login"),
+            {"email": cuenta.correo, "password": self.password},
+        )
+
+        self.assertEqual(
+            response.cookies[settings.SESSION_COOKIE_NAME]["max-age"],
+            15 * 60,
+        )
+        sesion = Session.objects.get(session_key=self.client.session.session_key)
+        self.assertAlmostEqual(
+            (sesion.expire_date - timezone.now()).total_seconds(),
+            15 * 60,
+            delta=5,
+        )
+
+        sesion.expire_date = timezone.now() - timedelta(seconds=1)
+        sesion.save(update_fields=("expire_date",))
+        response = self.client.get(reverse("home"))
+
+        self.assertRedirects(response, f"{reverse('login')}?next=/")
 
     def test_login_valido_acepta_nombre_de_usuario(self):
         cuenta = self.crear_cuenta()
