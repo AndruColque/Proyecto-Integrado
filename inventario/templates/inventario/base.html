@@ -57,8 +57,14 @@
                 >☰</button>
                 <span class="muted" style="font-size: 12px; text-transform: uppercase;"> Riza tus Rizos</span>
             </div>
-            <div>
+           <div style="display: flex; align-items: center; gap: 10px;">
                 {% block header_actions %}{% endblock %}
+                <button
+                    id="theme-toggle"
+                    class="btn-secondary"
+                    type="button"
+                    aria-label="Cambiar tema"
+                >🌙 Modo oscuro</button>
             </div>
         </header>
 
@@ -74,6 +80,34 @@
     </main>
 
     <script>
+
+        const themeKey = "riza-theme";
+            const themeToggle = document.getElementById("theme-toggle");
+
+            const applyTheme = (theme) => {
+                const isDark = theme === "dark";
+                if (isDark) {
+                    document.body.setAttribute("data-theme", "dark");
+                } else {
+                    document.body.removeAttribute("data-theme");
+                }
+                if (themeToggle) {
+                    themeToggle.textContent = isDark ? "☀️ Modo claro" : "🌙 Modo oscuro";
+                    themeToggle.setAttribute("aria-pressed", String(isDark));
+                }
+            };
+
+            const savedTheme = localStorage.getItem(themeKey) || "light";
+            applyTheme(savedTheme);
+
+            if (themeToggle) {
+                themeToggle.addEventListener("click", () => {
+                    const nextTheme = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+                    localStorage.setItem(themeKey, nextTheme);
+                    applyTheme(nextTheme);
+                });
+            }
+
         (() => {
             const sidebar = document.getElementById("sidebar");
             const menuToggle = document.getElementById("mobile-menu-toggle");

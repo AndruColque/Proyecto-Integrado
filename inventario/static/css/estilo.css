@@ -1,11 +1,41 @@
 :root {
-    --ink: #30261D;       /* Marrón/Negro corporativo */
-    --green: #00AC69;     /* Verde corporativo */
-    --ochre: #F5B335;     /* Ocre / Amarillo corporativo */
-    --white: #FFFFFF;     /* Blanco */
+    --ink: #30261D;           /* Texto principal */
+    --green: #00AC69;         /* Verde corporativo */
+    --green-hover: #008f55;
+    --ochre: #F5B335;         /* Ocre / Amarillo corporativo */
+    --white: #FFFFFF;         /* Texto sobre botones/badges de color */
+    --surface: #FFFFFF;       /* Fondo de tarjetas, sidebar e inputs */
+    --surface-alt: #f5f6f3;   /* Cabecera de tabla */
+    --hover-bg: #eef3ee;      /* Hover en enlaces del menú */
+    --input-border: #d4dad4;  /* Borde de inputs/selects */
     --muted: #6e736f;
     --line: #e2e5e1;
-    --bg: #f6f7f4;
+    --row-line: #edf0eb;
+    --bg: #f6f7f4;            /* Fondo general */
+    --alert-bg: #e1f5ec;
+    --alert-error-bg: #fdecea;
+    --alert-error-border: #f5c2c7;
+    --alert-error-text: #842029;
+}
+
+body[data-theme="dark"] {
+    --ink: #f1f5f9;           /* Texto claro legible */
+    --green: #00c277;         /* Verde un poco más vivo sobre fondo oscuro */
+    --green-hover: #00a363;
+    --ochre: #fbbf24;
+    --white: #FFFFFF;
+    --surface: #161b22;       /* Paneles, sidebar e inputs */
+    --surface-alt: #1f2630;   /* Cabecera de tabla */
+    --hover-bg: #212936;
+    --input-border: #334155;
+    --muted: #9aa5b4;
+    --line: #28313d;
+    --row-line: #222a35;
+    --bg: #0d1117;            /* Fondo principal nocturno */
+    --alert-bg: #122b21;
+    --alert-error-bg: #33181c;
+    --alert-error-border: #6e2730;
+    --alert-error-text: #fda4af;
 }
 
 * {
@@ -25,7 +55,7 @@ aside {
     position: fixed;
     inset: 0 auto 0 0;
     width: 250px;
-    background: var(--white);
+    background: var(--surface);
     border-right: 1px solid var(--line);
     padding: 24px 18px;
     display: flex;
@@ -70,7 +100,7 @@ nav a {
 }
 
 nav a:hover {
-    background: #eef3ee;
+    background: var(--hover-bg);
 }
 
 nav a.active {
@@ -129,7 +159,7 @@ h1 {
 }
 
 .card, .panel {
-    background: var(--white);
+    background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 20px;
@@ -160,11 +190,11 @@ h1 {
 }
 
 .btn-primary:hover {
-    background: #008f55;
+    background: var(--green-hover);
 }
 
 .btn-secondary {
-    background: var(--white);
+    background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
 }
@@ -188,9 +218,9 @@ select,
 textarea {
     width: 100%;
     padding: 12px;
-    border: 1px solid #d4dad4;
+    border: 1px solid var(--input-border);
     border-radius: 8px;
-    background: var(--white);
+    background: var(--surface);
     color: var(--ink);
     font-size: 14px;
     font-family: inherit;
@@ -222,11 +252,11 @@ table {
 th, td {
     text-align: left;
     padding: 12px 10px;
-    border-bottom: 1px solid #edf0eb;
+    border-bottom: 1px solid var(--row-line);
 }
 
 th {
-    background: #f5f6f3;
+    background: var(--surface-alt);
     color: var(--muted);
     font-size: 11px;
     text-transform: uppercase;
@@ -267,7 +297,7 @@ th {
 }
 
 .alert-msg {
-    background: #e1f5ec;
+    background: var(--alert-bg);
     border: 1px solid var(--green);
     color: var(--ink);
     padding: 12px 16px;
@@ -329,7 +359,7 @@ th {
 }
 
 .alert-msg.alert-error {
-    background-color: #fdecea;
-    border-color: #f5c2c7;
-    color: #842029;
+    background-color: var(--alert-error-bg);
+    border-color: var(--alert-error-border);
+    color: var(--alert-error-text);
 }
