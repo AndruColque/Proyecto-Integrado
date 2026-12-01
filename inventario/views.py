@@ -295,9 +295,6 @@ def alertas_view(request):
         dias_restantes = resultado["dias_restantes"]
         tipo = mapa_tipo.get(resultado["estado"], "vigente")
 
-        if tipo in ("tres_meses", "cinco_meses") and lote.existencias <= 0:
-            tipo = "vigente"
-
         lote.dias_restantes = dias_restantes
         lote.dias_vencido = abs(dias_restantes) if dias_restantes is not None else 0
         lote.alerta_tipo = tipo
@@ -307,7 +304,7 @@ def alertas_view(request):
             vencidos_count += 1
         elif tipo == "hoy":
             vence_hoy_count += 1
-        elif tipo in ("tres_meses", "cinco_meses"):
+        elif tipo in ("tres_meses", "cinco_meses") and lote.existencias > 0:
             por_vencer_count += 1
         elif tipo == "sin_fecha":
             sin_fecha_count += 1
@@ -319,7 +316,7 @@ def alertas_view(request):
             elif estado_filtro == tipo:
                 lotes_alerta.append(lote)
         else:
-            if tipo in ("vencido", "hoy", "tres_meses", "cinco_meses"):
+            if tipo in ("vencido", "hoy", "tres_meses", "cinco_meses", "vigente"):
                 lotes_alerta.append(lote)
 
     resumen = {
