@@ -8,11 +8,15 @@ from django.contrib.auth import (
     logout as auth_logout,
 )
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
 from django.db import connection, transaction
 from django.db.models import Q
-from django.shortcuts import redirect, render
+from django.core.paginator import Paginator
+from django.contrib.sessions.models import Session
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.encoding import force_str
 from django.utils import timezone
@@ -22,9 +26,11 @@ from django.utils.http import (
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import LoginForm
+from .forms import CrearUsuarioForm, EditarUsuarioForm, LoginForm
 from .models import Cuenta, IntentoInicioSesion
 from .tokens import email_verification_token_generator
+from .decorators import administrador_required
+from .roles import es_administrador
 
 
 MENSAJE_CREDENCIALES_INVALIDAS = "Usuario o contraseña incorrectos."
@@ -358,4 +364,369 @@ def verify_email_view(request, uidb64, token):
 def logout_view(request):
     auth_logout(request)
     return redirect("login")
+
+
+@administrador_required
+def gestion_roles_view(request):
+    consulta = request.GET.get("q", "").strip()
+    estado = request.GET.get("estado", "").strip()
+    grupo_id = request.GET.get("grupo", "").strip()
+
+    usuarios = (
+        get_user_model().objects
+        .select_related("cuenta")
+        .prefetch_related("groups")
+        .order_by("-date_joined")
+    )
+
+    if consulta:
+        usuarios = usuarios.filter(
+            Q(first_name__icontains=consulta)
+            | Q(last_name__icontains=consulta)
+            | Q(username__icontains=consulta)
+            | Q(email__icontains=consulta)
+            | Q(cuenta__correo__icontains=consulta)
+        )
+
+    if estado == "activo":
+        usuarios = usuarios.filter(is_active=True, cuenta__activa=True)
+    elif estado == "inactivo":
+        usuarios = usuarios.filter(Q(is_active=False) | Q(cuenta__activa=False))
+
+    if grupo_id:
+        usuarios = usuarios.filter(groups__pk=grupo_id).distinct()
+
+    page_obj = Paginator(usuarios, 20).get_page(request.GET.get("page"))
+    roles = Group.objects.all().prefetch_related("permissions", "user_set").order_by("name")
+    grupos = Group.objects.all().order_by("name")
+
+    return render(
+        request,
+        "cuentas/gestion_roles.html",
+        {
+            "roles": roles,
+            "grupos": grupos,
+            "page_obj": page_obj,
+            "usuarios": page_obj.object_list,
+            "consulta": consulta,
+            "estado": estado,
+            "grupo_id": grupo_id,
+            "total_usuarios": usuarios.count(),
+        },
+    )
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def crear_usuario_view(request):
+    if request.method == "POST":
+        form = CrearUsuarioForm(request.POST)
+        if form.is_valid():
+            datos = form.cleaned_data
+            with transaction.atomic():
+                usuario = get_user_model().objects.create(
+                    username=datos["username"],
+                    email=datos["correo"],
+                    first_name=datos["nombre"],
+                    last_name=datos["apellidos"],
+                    is_active=datos["activo"],
+                )
+                usuario.set_unusable_password()
+                usuario.is_staff = datos["rol"].name == "ADMIN_SYS"
+                usuario.save(
+                    update_fields=("password", "is_staff", "is_active")
+                )
+                usuario.groups.add(datos["rol"])
+                Cuenta.objects.create(
+                    usuario=usuario,
+                    correo=datos["correo"],
+                    activa=datos["activo"],
+                    correo_verificado=False,
+                )
+
+            messages.success(
+                request,
+                "Usuario creado exitosamente. "
+                "La verificación por correo quedará pendiente hasta activar el dominio.",
+            )
+            return redirect("gestion_roles")
+        messages.error(
+            request,
+            "Revisa los datos del formulario antes de guardar.",
+        )
+    else:
+        form = CrearUsuarioForm()
+
+    return render(
+        request,
+        "cuentas/crear_usuario.html",
+        {
+            "form": form,
+            "total_usuarios": get_user_model().objects.count(),
+        },
+    )
+
+
+def _usuario_admin_activo(usuario):
+    if not usuario.is_active:
+        return False
+    try:
+        cuenta_activa = usuario.cuenta.activa
+    except Cuenta.DoesNotExist:
+        cuenta_activa = True
+    return cuenta_activa and es_administrador(usuario)
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def editar_usuario_view(request, pk):
+    usuario = get_object_or_404(
+        get_user_model().objects.select_related("cuenta").prefetch_related("groups"),
+        pk=pk,
+    )
+    rol_actual = next(
+        (
+            grupo
+            for grupo in usuario.groups.all()
+            if grupo.name in (
+                "ADMIN_SYS",
+                "GESTOR_OP",
+                "OPERADOR",
+                "AUDITOR",
+                "CONSULTA",
+            )
+        ),
+        None,
+    )
+    try:
+        cuenta = usuario.cuenta
+    except Cuenta.DoesNotExist:
+        cuenta = None
+
+    datos_iniciales = {
+        "nombre": usuario.first_name,
+        "apellidos": usuario.last_name,
+        "correo": cuenta.correo if cuenta else usuario.email,
+        "rol": rol_actual,
+        "activo": usuario.is_active and (cuenta.activa if cuenta else True),
+    }
+
+    if request.method == "POST":
+        form = EditarUsuarioForm(request.POST, usuario=usuario)
+        if form.is_valid():
+            datos = form.cleaned_data
+
+            es_propio_usuario = request.user.pk == usuario.pk
+            sera_administrador = datos["rol"].name == "ADMIN_SYS"
+            estaba_administrador = _usuario_admin_activo(usuario)
+
+            if es_propio_usuario and (not datos["activo"] or not sera_administrador):
+                form.add_error(
+                    None,
+                    "Operación no permitida: No puede desactivar ni modificar "
+                    "el rol de su propia cuenta de Administrador.",
+                )
+            elif estaba_administrador and not datos["activo"]:
+                administradores_activos = sum(
+                    1
+                    for candidato in get_user_model().objects.filter(is_active=True).select_related("cuenta").prefetch_related("groups")
+                    if _usuario_admin_activo(candidato)
+                )
+                if administradores_activos <= 1:
+                    form.add_error(
+                        None,
+                        "Acción bloqueada: El sistema debe contar con al menos "
+                        "un Administrador activo.",
+                    )
+            elif estaba_administrador and not sera_administrador:
+                administradores_activos = sum(
+                    1
+                    for candidato in get_user_model().objects.filter(is_active=True).select_related("cuenta").prefetch_related("groups")
+                    if _usuario_admin_activo(candidato)
+                )
+                if administradores_activos <= 1:
+                    form.add_error(
+                        None,
+                        "Acción bloqueada: El sistema debe contar con al menos "
+                        "un Administrador activo.",
+                    )
+
+            if not form.errors:
+                with transaction.atomic():
+                    correo_anterior = cuenta.correo if cuenta else usuario.email
+                    correo_cambio = datos["correo"] != correo_anterior.strip().lower()
+
+                    usuario.first_name = datos["nombre"]
+                    usuario.last_name = datos["apellidos"]
+                    usuario.email = datos["correo"]
+                    usuario.is_active = datos["activo"]
+                    usuario.is_staff = sera_administrador
+                    usuario.save(
+                        update_fields=(
+                            "first_name",
+                            "last_name",
+                            "email",
+                            "is_active",
+                            "is_staff",
+                        )
+                    )
+
+                    roles_base = (
+                        "ADMIN_SYS",
+                        "GESTOR_OP",
+                        "OPERADOR",
+                        "AUDITOR",
+                        "CONSULTA",
+                    )
+                    usuario.groups.remove(*usuario.groups.filter(name__in=roles_base))
+                    usuario.groups.add(datos["rol"])
+
+                    defaults = {
+                        "correo": datos["correo"],
+                        "activa": datos["activo"],
+                    }
+                    if correo_cambio:
+                        defaults["correo_verificado"] = False
+                    Cuenta.objects.update_or_create(
+                        usuario=usuario,
+                        defaults=defaults,
+                    )
+
+                messages.success(
+                    request,
+                    "Los datos y permisos del usuario se actualizaron correctamente.",
+                )
+                return redirect("gestion_roles")
+        messages.error(
+            request,
+            "Revisa los datos del formulario antes de guardar.",
+        )
+    else:
+        form = EditarUsuarioForm(
+            initial=datos_iniciales,
+            usuario=usuario,
+        )
+
+    return render(
+        request,
+        "cuentas/editar_usuario.html",
+        {
+            "form": form,
+            "usuario": usuario,
+            "rol_actual": rol_actual,
+            "cuenta": cuenta,
+            "es_propio_administrador": (
+                request.user.pk == usuario.pk
+                and _usuario_admin_activo(usuario)
+            ),
+        },
+    )
+
+
+@administrador_required
+@require_POST
+def cambiar_estado_usuario_view(request, pk):
+    usuario = get_object_or_404(
+        get_user_model().objects.select_related("cuenta").prefetch_related("groups"),
+        pk=pk,
+    )
+
+    if request.user.pk == usuario.pk:
+        messages.error(
+            request,
+            "Operación no permitida: No puede desactivar ni modificar "
+            "el rol de su propia cuenta de Administrador.",
+        )
+        return redirect("gestion_roles")
+
+    estaba_administrador = _usuario_admin_activo(usuario)
+    if estaba_administrador and usuario.is_active:
+        administradores_activos = sum(
+            1
+            for candidato in (
+                get_user_model().objects
+                .filter(is_active=True)
+                .select_related("cuenta")
+                .prefetch_related("groups")
+            )
+            if _usuario_admin_activo(candidato)
+        )
+        if administradores_activos <= 1:
+            messages.error(
+                request,
+                "Acción bloqueada: El sistema debe contar con al menos "
+                "un Administrador activo.",
+            )
+            return redirect("gestion_roles")
+
+    cuenta = getattr(usuario, "cuenta", None)
+    nuevo_estado = not (
+        usuario.is_active
+        and (cuenta.activa if cuenta is not None else True)
+    )
+
+    with transaction.atomic():
+        usuario.is_active = nuevo_estado
+        usuario.save(update_fields=("is_active",))
+        if cuenta is not None:
+            cuenta.activa = nuevo_estado
+            cuenta.save(update_fields=("activa",))
+        else:
+            Cuenta.objects.create(
+                usuario=usuario,
+                correo=usuario.email.strip().lower(),
+                activa=nuevo_estado,
+                correo_verificado=False,
+            )
+
+    nombre = usuario.get_full_name() or usuario.username
+    if nuevo_estado:
+        messages.success(
+            request,
+            f"El usuario {nombre} ha sido activado correctamente.",
+        )
+    else:
+        for sesion in Session.objects.all():
+            datos_sesion = sesion.get_decoded()
+            if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
+                sesion.delete()
+        messages.success(
+            request,
+            f"El usuario {nombre} ha sido desactivado correctamente.",
+        )
+
+    return redirect("gestion_roles")
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def restablecer_password_usuario_view(request, pk):
+    usuario = get_object_or_404(get_user_model(), pk=pk)
+    form = SetPasswordForm(usuario, request.POST or None)
+
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            for sesion in Session.objects.all():
+                datos_sesion = sesion.get_decoded()
+                if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
+                    sesion.delete()
+            messages.success(
+                request,
+                "La contraseña del usuario se restableció correctamente.",
+            )
+            return redirect("editar_usuario", pk=usuario.pk)
+        messages.error(
+            request,
+            "Revisa los datos del formulario antes de guardar.",
+        )
+
+    return render(
+        request,
+        "cuentas/restablecer_password_usuario.html",
+        {
+            "form": form,
+            "usuario": usuario,
+        },
+    )
 

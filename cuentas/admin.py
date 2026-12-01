@@ -2,7 +2,8 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group
+from django.conf import settings
 
 from .email_verification import programar_verificacion_correo
 from .models import Cuenta, IntentoInicioSesion
@@ -56,6 +57,7 @@ class CuentaUserChangeForm(UserChangeForm):
 
 
 admin.site.unregister(User)
+admin.site.unregister(Group)
 
 
 class CuentaInline(admin.StackedInline):
@@ -183,3 +185,9 @@ class IntentoInicioSesionAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+@admin.register(Group)
+class GrupoAdmin(admin.ModelAdmin):
+    list_display = ("name",)
+    search_fields = ("name",)
+    filter_horizontal = ("permissions",)

@@ -1,0 +1,59 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Crear usuario · Riza tus Rizos{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Crear Usuario</h1>
+    <p class="muted">Administra cuentas y roles fijos del sistema.</p>
+
+    <div class="alert-msg" style="margin-top:16px;">
+        Solo Administrador: el acceso a esta sección está reservado al Administrador del sistema.
+    </div>
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <h2>Nuevo Usuario</h2>
+    <p class="muted">Completa los datos para crear una nueva cuenta.</p>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert-msg alert-error">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="twocol">
+            {% for field in form %}
+                {% if field.name != "activo" %}
+                <p>
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                        {% for error in field.errors %}
+                            <span class="alert-msg alert-error" style="display:block; margin-top:6px;">
+                                {{ error }}
+                            </span>
+                        {% endfor %}
+                    {% endif %}
+                </p>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        <p>
+            {{ form.activo }}
+            <label for="{{ form.activo.id_for_label }}" style="display:inline;">
+                {{ form.activo.label }}
+            </label>
+        </p>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary">Guardar Usuario</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

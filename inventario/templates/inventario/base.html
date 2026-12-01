@@ -1,4 +1,4 @@
-{% load static %}
+{% load static rbac_tags %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -26,6 +26,9 @@
             <a href="{% url 'movimientos' %}" class="{% if request.resolver_match.url_name == 'movimientos' %}active{% endif %}">⇄ &nbsp; Movimientos</a>
             <a href="{% url 'historial_movimientos' %}" class="{% if request.resolver_match.url_name == 'historial_movimientos' %}active{% endif %}">▤ &nbsp; Historial de movimientos</a>
             <a href="{% url 'alertas' %}" class="{% if request.resolver_match.url_name == 'alertas' %}active{% endif %}">⚠ &nbsp; Alertas de Vencimiento</a>
+            {% if request.user|es_administrador %}
+            <a href="{% url 'gestion_roles' %}" class="{% if request.resolver_match.url_name == 'gestion_roles' %}active{% endif %}">⚙ &nbsp; Gestión de usuarios</a>
+            {% endif %}
         </nav>
 
         <div class="profile">
