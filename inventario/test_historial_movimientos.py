@@ -5,6 +5,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from cuentas.models import Cuenta
+
 from .models import Categoria, Entrada, Lote, Producto, Salida, UnidadMedida
 
 
@@ -13,8 +15,14 @@ class HistorialMovimientosTests(TestCase):
         usuario = get_user_model()
         self.administrador = usuario.objects.create_user(
             username="admin-inventario",
+            email="admin-inventario@example.com",
             password="test-password",
             is_staff=True,
+        )
+        Cuenta.objects.create(
+            usuario=self.administrador,
+            correo=self.administrador.email,
+            correo_verificado=True,
         )
         self.otro_usuario = usuario.objects.create_user(
             username="otro-usuario",

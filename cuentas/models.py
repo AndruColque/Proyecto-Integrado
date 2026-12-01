@@ -13,6 +13,7 @@ class Cuenta(models.Model):
         related_name="cuenta",
     )
     correo = models.EmailField(max_length=254)
+    correo_verificado = models.BooleanField(default=False)
     activa = models.BooleanField(default=True)
     intentos_fallidos = models.PositiveSmallIntegerField(default=0)
     bloqueada_hasta = models.DateTimeField(blank=True, null=True)
@@ -47,6 +48,7 @@ class IntentoInicioSesion(models.Model):
         USUARIO_INEXISTENTE = "usuario_inexistente", "Usuario inexistente"
         CUENTA_BLOQUEADA = "cuenta_bloqueada", "Cuenta bloqueada"
         CUENTA_INACTIVA = "cuenta_inactiva", "Cuenta inactiva"
+        CORREO_NO_VERIFICADO = "correo_no_verificado", "Correo no verificado"
         CORREO_INVALIDO = "correo_invalido", "Correo inválido"
         CAMPOS_VACIOS = "campos_vacios", "Campos vacíos"
 

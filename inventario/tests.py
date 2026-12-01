@@ -2,6 +2,9 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
+
+from cuentas.models import Cuenta
+
 from .models import Categoria, Lote, Producto, Salida, UnidadMedida
 
 
@@ -62,7 +65,15 @@ class SalidaStockTest(TestCase):
             identificador="LOTE-SALIDA",
             existencias=10,
         )
-        self.responsable = get_user_model().objects.create_user(username="responsable")
+        self.responsable = get_user_model().objects.create_user(
+            username="responsable",
+            email="responsable@example.com",
+        )
+        Cuenta.objects.create(
+            usuario=self.responsable,
+            correo=self.responsable.email,
+            correo_verificado=True,
+        )
         self.client.force_login(self.responsable)
 
     def test_salida_descuenta_lote_y_actualiza_hu002(self):

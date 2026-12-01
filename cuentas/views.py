@@ -2,7 +2,11 @@ from math import ceil
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login as auth_login, logout as auth_logout
+from django.contrib.auth import (
+    get_user_model,
+    login as auth_login,
+    logout as auth_logout,
+)
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
@@ -10,12 +14,17 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.encoding import force_str
 from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.utils.http import (
+    urlsafe_base64_decode,
+)
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import LoginForm
 from .models import Cuenta, IntentoInicioSesion
+from .tokens import email_verification_token_generator
 
 
 MENSAJE_CREDENCIALES_INVALIDAS = "Usuario o contraseña incorrectos."
@@ -60,24 +69,16 @@ def _obtener_cuenta_superusuario(usuario):
     if Cuenta.objects.filter(correo__iexact=correo).exists():
         return None
 
-    Cuenta.objects.get_or_create(usuario=usuario, defaults={"correo": correo})
+    Cuenta.objects.get_or_create(
+        usuario=usuario,
+        defaults={"correo": correo, "correo_verificado": True},
+    )
     return (
         Cuenta.objects.select_for_update()
         .select_related("usuario")
         .filter(usuario=usuario)
         .first()
     )
-
-
-def _destino_despues_de_login(request):
-    destino = request.POST.get("next", "")
-    if destino and url_has_allowed_host_and_scheme(
-        destino,
-        allowed_hosts={request.get_host()},
-        require_https=request.is_secure(),
-    ):
-        return destino
-    return reverse("home")
 
 
 def _mostrar_acceso_concedido(request, usuario):
@@ -93,7 +94,7 @@ def _mostrar_acceso_concedido(request, usuario):
             "form": LoginForm(),
             "next": "",
             "acceso_concedido": True,
-            "destino": _destino_despues_de_login(request),
+            "destino": reverse("home"),
         },
     )
 
@@ -245,6 +246,11 @@ def login_view(request):
                 else:
                     resultado = IntentoInicioSesion.Resultado.CONTRASENA_INCORRECTA
                 cuenta.save(update_fields=("intentos_fallidos", "bloqueada_hasta"))
+            elif not cuenta.correo_verificado:
+                cuenta.intentos_fallidos = 0
+                cuenta.bloqueada_hasta = None
+                cuenta.save(update_fields=("intentos_fallidos", "bloqueada_hasta"))
+                resultado = IntentoInicioSesion.Resultado.CORREO_NO_VERIFICADO
             else:
                 usuario = cuenta.usuario
                 cuenta.intentos_fallidos = 0
@@ -272,11 +278,64 @@ def login_view(request):
             )
         elif resultado == IntentoInicioSesion.Resultado.CUENTA_INACTIVA:
             messages.error(request, MENSAJE_CUENTA_INACTIVA)
+        elif resultado == IntentoInicioSesion.Resultado.CORREO_NO_VERIFICADO:
+            messages.error(
+                request,
+                "Confirma la propiedad de tu correo electrónico desde el enlace enviado "
+                "antes de iniciar sesión.",
+            )
         else:
             messages.error(request, MENSAJE_CREDENCIALES_INVALIDAS)
         return render(request, "login.html", contexto)
 
     return _mostrar_acceso_concedido(request, usuario)
+
+
+@never_cache
+@login_not_required
+@require_http_methods(["GET", "POST"])
+def verify_email_view(request, uidb64, token):
+    user_model = get_user_model()
+    try:
+        user_id = force_str(urlsafe_base64_decode(uidb64))
+        usuario = user_model._default_manager.get(pk=user_id)
+    except (TypeError, ValueError, OverflowError, user_model.DoesNotExist):
+        usuario = None
+
+    if usuario is None or not email_verification_token_generator.check_token(
+        usuario,
+        token,
+    ):
+        return render(
+            request,
+            "cuentas/verify_email.html",
+            {"estado": "invalido"},
+            status=400,
+        )
+
+    cuenta = Cuenta.objects.filter(usuario=usuario).first()
+    if cuenta is None:
+        return render(
+            request,
+            "cuentas/verify_email.html",
+            {"estado": "invalido"},
+            status=400,
+        )
+
+    if cuenta.correo_verificado:
+        estado = "ya_verificado"
+    elif request.method == "POST":
+        cuenta.correo_verificado = True
+        cuenta.save(update_fields=("correo_verificado",))
+        estado = "verificado"
+    else:
+        estado = "confirmar"
+
+    return render(
+        request,
+        "cuentas/verify_email.html",
+        {"estado": estado},
+    )
 
 
 @require_POST
