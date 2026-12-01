@@ -73,12 +73,39 @@
             </div>
 
             <div style="margin-bottom: 12px;">
-                <label for="id_observaciones">Observaciones (opcional)</label><br>
-                <input type="text" name="observaciones" id="id_observaciones" value="{{ salida_form.observaciones.value|default:'' }}" placeholder="Ej. Compra, venta, ajuste..." style="width: 100%; padding: 8px;">
-                {% for error in salida_form.observaciones.errors %}
-                    <small style="color: #b91c1c;">{{ error }}</small>
-                {% endfor %}
-            </div>
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+        <label for="id_observaciones">Observaciones (opcional, máx. 300 caracteres)</label>
+        <small id="contador-observaciones" class="muted">0 / 300</small>
+    </div>
+    <input
+        type="text"
+        name="observaciones"
+        id="id_observaciones"
+        maxlength="300"
+        value="{{ salida_form.observaciones.value|default:'' }}"
+        placeholder="Ej. Compra, venta, ajuste..."
+        style="width: 100%; padding: 8px;"
+    >
+    {% for error in salida_form.observaciones.errors %}
+        <small style="color: #b91c1c;">{{ error }}</small>
+    {% endfor %}
+</div>
+
+<script>
+    (() => {
+        const inputObs = document.getElementById("id_observaciones");
+        const contador = document.getElementById("contador-observaciones");
+        if (!inputObs || !contador) return;
+
+        const actualizarContador = () => {
+            contador.textContent = `${inputObs.value.length} / 300`;
+        };
+
+        inputObs.addEventListener("input", actualizarContador);
+        actualizarContador();
+    })();
+</script>
+
             <button type="submit" class="btn-primary">Guardar movimiento</button>
         </form>
     </div>

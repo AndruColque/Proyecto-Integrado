@@ -73,7 +73,8 @@ class SalidaForm(forms.ModelForm):
                 attrs={
                     'class': 'form-control',
                     'id': 'id_observaciones',
-                    'placeholder': 'Ej. Venta en salón, consumo interno...',
+                    'maxlength': 300,
+                    'placeholder': 'Ej. Venta en salón, consumo interno... (máx. 300)',
                 }
             ),
         }

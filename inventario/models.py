@@ -175,7 +175,7 @@ class Entrada(models.Model):
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="entradas_registradas"
     )
-    observaciones = models.TextField(blank=True, null=True)
+    observaciones = models.CharField(max_length=300, blank=True, null=True)
 
     class Meta:
         verbose_name = "Entrada"
@@ -215,7 +215,7 @@ class Salida(models.Model):
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="salidas_registradas"
     )
-    observaciones = models.TextField(blank=True, null=True)
+    observaciones = models.CharField(max_length=300, blank=True, null=True)
 
     class Meta:
         verbose_name = "Salida"
