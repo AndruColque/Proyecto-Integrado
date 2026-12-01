@@ -7,6 +7,7 @@ from .views import (
     gestion_roles_view,
     login_view,
     logout_view,
+    matriz_permisos_view,
     verify_email_view,
 )
 
@@ -37,6 +38,11 @@ urlpatterns = [
         'administracion/roles/',
         gestion_roles_view,
         name='gestion_roles',
+    ),
+    path(
+        'administracion/roles/<int:pk>/permisos/',
+        matriz_permisos_view,
+        name='matriz_permisos',
     ),
     path(
         'verify-email/<uidb64>/<token>/',
