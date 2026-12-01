@@ -9,7 +9,7 @@ from django.contrib.auth import (
 )
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
 from django.db import connection, transaction
@@ -27,7 +27,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import CrearUsuarioForm, EditarUsuarioForm, LoginForm
-from .models import Cuenta, IntentoInicioSesion
+from .models import Cuenta, IntentoInicioSesion, RolSistema
 from .tokens import email_verification_token_generator
 from .decorators import administrador_required
 from .roles import es_administrador
@@ -398,6 +398,7 @@ def gestion_roles_view(request):
 
     page_obj = Paginator(usuarios, 20).get_page(request.GET.get("page"))
     roles = Group.objects.all().prefetch_related("permissions", "user_set").order_by("name")
+    roles_sistema = RolSistema.objects.select_related("grupo").order_by("nombre")
     grupos = Group.objects.all().order_by("name")
 
     return render(
@@ -405,6 +406,7 @@ def gestion_roles_view(request):
         "cuentas/gestion_roles.html",
         {
             "roles": roles,
+            "roles_sistema": roles_sistema,
             "grupos": grupos,
             "page_obj": page_obj,
             "usuarios": page_obj.object_list,
@@ -727,6 +729,104 @@ def restablecer_password_usuario_view(request, pk):
         {
             "form": form,
             "usuario": usuario,
+        },
+    )
+
+
+PERMISOS_APLICABLES_APPS = ("auth", "cuentas", "inventario")
+PERMISOS_PROTEGIDOS_ADMIN = (
+    ("auth", "user", "view"),
+    ("auth", "user", "add"),
+    ("auth", "user", "change"),
+    ("auth", "group", "view"),
+    ("auth", "group", "add"),
+    ("auth", "group", "change"),
+    ("cuentas", "rolsistema", "view"),
+)
+
+
+def _codigos_protegidos_admin():
+    return [
+        f"{app}.{action}_{modelo}"
+        for app, modelo, action in PERMISOS_PROTEGIDOS_ADMIN
+    ]
+
+
+def _agregar_dependencias_visualizacion(permisos):
+    permisos = set(permisos)
+    for permiso in list(permisos):
+        if permiso.codename.startswith(("add_", "change_", "delete_")):
+            codename_view = f"view_{permiso.codename.split('_', 1)[1]}"
+            view_permiso = Permission.objects.filter(
+                content_type=permiso.content_type,
+                codename=codename_view,
+            ).first()
+            if view_permiso:
+                permisos.add(view_permiso)
+    return permisos
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def matriz_permisos_view(request, pk):
+    rol = get_object_or_404(RolSistema.objects.select_related("grupo"), pk=pk)
+    permisos = (
+        Permission.objects
+        .filter(content_type__app_label__in=PERMISOS_APLICABLES_APPS)
+        .select_related("content_type")
+        .order_by(
+            "content_type__app_label",
+            "content_type__model",
+            "codename",
+        )
+    )
+
+    modulos = {}
+    for permiso in permisos:
+        clave = (
+            permiso.content_type.app_label,
+            permiso.content_type.model,
+        )
+        modulos.setdefault(clave, []).append(permiso)
+
+    permisos_asignados = set(
+        rol.grupo.permissions.filter(pk__in=[p.pk for p in permisos])
+    )
+
+    if request.method == "POST":
+        seleccionados_ids = request.POST.getlist("permisos")
+        seleccionados = set(permisos.filter(pk__in=seleccionados_ids))
+
+        if not seleccionados:
+            messages.error(
+                request,
+                "Debe seleccionar al menos un permiso en un módulo para guardar el rol.",
+            )
+        else:
+            seleccionados = _agregar_dependencias_visualizacion(seleccionados)
+
+            if rol.protegido:
+                codigos_permitidos = set(_codigos_protegidos_admin())
+                for permiso in permisos:
+                    if f"{permiso.content_type.app_label}.{permiso.codename}" in codigos_permitidos:
+                        seleccionados.add(permiso)
+
+            rol.grupo.permissions.set(seleccionados)
+            messages.success(
+                request,
+                f"Los permisos del rol {rol.nombre} se actualizaron y aplicaron "
+                "a sus usuarios asignados.",
+            )
+            return redirect("matriz_permisos", pk=rol.pk)
+
+    return render(
+        request,
+        "cuentas/matriz_permisos.html",
+        {
+            "rol": rol,
+            "modulos": modulos.items(),
+            "permisos_asignados": permisos_asignados,
+            "codigos_protegidos": set(_codigos_protegidos_admin()),
         },
     )
 

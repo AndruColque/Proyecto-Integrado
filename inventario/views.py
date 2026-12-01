@@ -1,7 +1,8 @@
 import csv
 from datetime import timedelta
 from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import CharField, F, Q, Sum, Value
@@ -74,8 +75,10 @@ def inicio_view(request):
 
 
 # 1. Listado de Productos
-class ProductoListView(ListView):
+class ProductoListView(PermissionRequiredMixin, ListView):
     model = Producto
+    permission_required = "inventario.view_producto"
+    raise_exception = True
     template_name = 'inventario/producto_list.html'
     context_object_name = 'productos'
     paginate_by = 10
@@ -98,8 +101,10 @@ class ProductoListView(ListView):
 
 
 # 2. Registro de Productos
-class ProductoCreateView(CreateView):
+class ProductoCreateView(PermissionRequiredMixin, CreateView):
     model = Producto
+    permission_required = "inventario.add_producto"
+    raise_exception = True
     form_class = ProductoForm
     template_name = 'inventario/producto_form.html'
     success_url = reverse_lazy('producto_list')
@@ -109,8 +114,10 @@ class ProductoCreateView(CreateView):
         return super().form_valid(form)
 
 # 2.1 Registro de Lotes
-class LotesCreateView(CreateView):
+class LotesCreateView(PermissionRequiredMixin, CreateView):
     model = Lote
+    permission_required = "inventario.add_lote"
+    raise_exception = True
     form_class = LotesForm
     template_name = 'inventario/formulario_lote.html'
     success_url = reverse_lazy('lotes')
@@ -120,8 +127,10 @@ class LotesCreateView(CreateView):
         return super().form_valid(form)
 
 # 3. Edición de Productos
-class ProductoUpdateView(UpdateView):
+class ProductoUpdateView(PermissionRequiredMixin, UpdateView):
     model = Producto
+    permission_required = "inventario.change_producto"
+    raise_exception = True
     form_class = ProductoForm
     template_name = 'inventario/producto_form.html'
     success_url = reverse_lazy('producto_list')
@@ -132,7 +141,9 @@ class ProductoUpdateView(UpdateView):
 
 
 # 4. Desactivación de Producto
-class ProductoDesactivarView(View):
+class ProductoDesactivarView(PermissionRequiredMixin, View):
+    permission_required = "inventario.change_producto"
+    raise_exception = True
     def post(self, request, pk, *args, **kwargs):
         producto = get_object_or_404(Producto, pk=pk)
         producto.esta_activo = not producto.esta_activo
@@ -146,6 +157,7 @@ class ProductoDesactivarView(View):
         return redirect('producto_list')
 
 # 4.5. Inventario (Tienda y Peluquería)
+@permission_required("inventario.view_producto", raise_exception=True)
 def inventario_view(request):
     query = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
@@ -218,6 +230,7 @@ def inventario_view(request):
     )
 
 # 5. Gestión de Lotes
+@permission_required("inventario.view_lote", raise_exception=True)
 def lotes_view(request):
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=30)
@@ -242,6 +255,7 @@ def lotes_view(request):
     )
 
 # 7. Alertas de Lotes
+@permission_required("inventario.view_lote", raise_exception=True)
 def alertas_view(request):
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=150)
@@ -330,7 +344,7 @@ def alertas_view(request):
 
 
 # 6. Registro de Entradas y Salidas (Movimientos)
-@staff_member_required
+@permission_required("inventario.add_entrada", raise_exception=True)
 def movimientos_view(request):
     productos = Producto.objects.order_by("nombre")
     lotes = Lote.objects.select_related("producto").order_by("producto__nombre", "identificador")
@@ -477,7 +491,7 @@ def _consultar_movimientos(filtros):
     )
 
 
-@staff_member_required
+@permission_required("inventario.view_entrada", raise_exception=True)
 def historial_movimientos_view(request):
     filtro_form = MovimientoHistorialForm(request.GET)
     movimientos = _consultar_movimientos(filtro_form.cleaned_data) if filtro_form.is_valid() else []
@@ -505,7 +519,7 @@ class _Echo:
         return value
 
 
-@staff_member_required
+@permission_required("inventario.view_entrada", raise_exception=True)
 def exportar_historial_movimientos_view(request):
     filtro_form = MovimientoHistorialForm(request.GET)
     if not filtro_form.is_valid():

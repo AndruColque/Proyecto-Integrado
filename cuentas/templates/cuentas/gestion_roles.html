@@ -51,6 +51,38 @@
     </form>
 </section>
 
+{% if roles_sistema %}
+<section class="card" style="margin-top:18px;">
+    <h2>Roles del sistema</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Rol</th>
+                    <th>Código</th>
+                    <th>Usuarios activos</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rol in roles_sistema %}
+                <tr>
+                    <td>{{ rol.nombre }}</td>
+                    <td>{{ rol.codigo }}</td>
+                    <td>{{ rol.grupo.user_set.count }}</td>
+                    <td>
+                        <a href="{% url 'matriz_permisos' rol.pk %}" class="btn-secondary">
+                            Configurar permisos
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
 <section class="card" style="margin-top:18px;">
     <div class="table-wrap">
         <table>

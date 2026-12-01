@@ -6,7 +6,7 @@ from django.contrib.auth.models import User, Group
 from django.conf import settings
 
 from .email_verification import programar_verificacion_correo
-from .models import Cuenta, IntentoInicioSesion
+from .models import Cuenta, IntentoInicioSesion, RolSistema
 
 
 def _correo_esta_en_uso(correo, usuario=None):
@@ -191,3 +191,11 @@ class GrupoAdmin(admin.ModelAdmin):
     list_display = ("name",)
     search_fields = ("name",)
     filter_horizontal = ("permissions",)
+
+
+@admin.register(RolSistema)
+class RolSistemaAdmin(admin.ModelAdmin):
+    list_display = ("codigo", "nombre", "grupo", "protegido", "personalizable", "activo")
+    list_filter = ("protegido", "personalizable", "activo")
+    search_fields = ("codigo", "nombre", "grupo__name")
+    readonly_fields = ("codigo", "grupo")

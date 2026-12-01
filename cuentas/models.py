@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth.models import Group
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -70,3 +71,25 @@ class IntentoInicioSesion(models.Model):
 
     def __str__(self):
         return f"{self.correo_ingresado}: {self.get_resultado_display()} ({self.fecha})"
+
+
+class RolSistema(models.Model):
+    grupo = models.OneToOneField(
+        Group,
+        on_delete=models.CASCADE,
+        related_name="rol_sistema",
+    )
+    codigo = models.CharField(max_length=30, unique=True)
+    nombre = models.CharField(max_length=100)
+    descripcion = models.TextField(blank=True)
+    protegido = models.BooleanField(default=False)
+    personalizable = models.BooleanField(default=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("nombre",)
+        verbose_name = "rol del sistema"
+        verbose_name_plural = "roles del sistema"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.codigo})"

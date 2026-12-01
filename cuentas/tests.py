@@ -8,7 +8,7 @@ from django.contrib import admin as django_admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.contrib.sessions.models import Session
 from django.core import mail
 from django.core.exceptions import ValidationError
@@ -17,8 +17,112 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode
 
-from .models import Cuenta, IntentoInicioSesion
+from .models import Cuenta, IntentoInicioSesion, RolSistema
 from .tokens import email_verification_token_generator
+
+
+class RolSistemaTests(TestCase):
+    def test_roles_base_quedan_vinculados_a_grupos(self):
+        codigos = set(RolSistema.objects.values_list("codigo", flat=True))
+        self.assertEqual(
+            codigos,
+            {"ADMIN_SYS", "GESTOR_OP", "OPERADOR", "AUDITOR", "CONSULTA"},
+        )
+
+    def test_administrador_es_protegido(self):
+        administrador = RolSistema.objects.get(codigo="ADMIN_SYS")
+        self.assertTrue(administrador.protegido)
+        self.assertFalse(administrador.personalizable)
+
+    def test_matriz_permisos_negada_a_usuario_normal(self):
+        normal = get_user_model().objects.create_user(
+            username="normal_matriz",
+            email="normal_matriz@example.com",
+            password="Normal2026!",
+        )
+        Cuenta.objects.create(
+            usuario=normal,
+            correo="normal_matriz@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+        rol = RolSistema.objects.get(codigo="CONSULTA")
+        self.client.force_login(normal)
+        response = self.client.get(
+            reverse("matriz_permisos", args=(rol.pk,))
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_configura_permiso_y_se_agrega_visualizar(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin_matriz",
+            email="admin_matriz@example.com",
+            password="Admin2026!",
+        )
+        rol = RolSistema.objects.get(codigo="OPERADOR")
+        permiso_cambio = Permission.objects.filter(
+            content_type__app_label="cuentas",
+            codename="change_cuenta",
+        ).first()
+        permiso_visualizacion = Permission.objects.filter(
+            content_type__app_label="cuentas",
+            codename="view_cuenta",
+        ).first()
+
+        self.client.force_login(admin)
+        response = self.client.post(
+            reverse("matriz_permisos", args=(rol.pk,)),
+            {"permisos": [str(permiso_cambio.pk)]},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("matriz_permisos", args=(rol.pk,)),
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(
+            rol.grupo.permissions.filter(pk=permiso_cambio.pk).exists()
+        )
+        self.assertTrue(
+            rol.grupo.permissions.filter(pk=permiso_visualizacion.pk).exists()
+        )
+
+    def test_permisos_base_restringen_operador_y_consulta(self):
+        operador = get_user_model().objects.create_user(
+            username="operador_prueba",
+            email="operador_prueba@example.com",
+            password="Operador2026!",
+        )
+        Cuenta.objects.create(
+            usuario=operador,
+            correo="operador_prueba@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+        operador.groups.add(Group.objects.get(name="OPERADOR"))
+
+        consulta = get_user_model().objects.create_user(
+            username="consulta_prueba",
+            email="consulta_prueba@example.com",
+            password="Consulta2026!",
+        )
+        Cuenta.objects.create(
+            usuario=consulta,
+            correo="consulta_prueba@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+        consulta.groups.add(Group.objects.get(name="CONSULTA"))
+
+        self.client.force_login(operador)
+        response = self.client.get(reverse("inventario"))
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get(reverse("lotes_create"))
+        self.assertEqual(response.status_code, 200)
+
+        self.client.force_login(consulta)
+        response = self.client.get(reverse("lotes_create"))
+        self.assertEqual(response.status_code, 403)
 
 
 class GestionUsuariosTests(TestCase):
