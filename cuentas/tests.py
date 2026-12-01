@@ -17,7 +17,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode
 
-from .models import Bitacora, Cuenta, IntentoInicioSesion, RolSistema
+from .models import (
+    Bitacora,
+    Cuenta,
+    GrupoOrganizacional,
+    IntentoInicioSesion,
+    RolSistema,
+)
 from .tokens import email_verification_token_generator
 
 
@@ -64,6 +70,53 @@ class BitacoraTests(TestCase):
         with self.assertRaises(ValidationError):
             registro.accion = "modificado"
             registro.save()
+
+
+class GrupoOrganizacionalTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="admin_grupos",
+            email="admin_grupos@example.com",
+            password="Admin2026!",
+        )
+        self.normal = get_user_model().objects.create_user(
+            username="normal_grupos",
+            email="normal_grupos@example.com",
+            password="Normal2026!",
+        )
+        Cuenta.objects.create(
+            usuario=self.normal,
+            correo="normal_grupos@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+        self.grupo = GrupoOrganizacional.objects.get(codigo="GRP-02")
+
+    def test_normal_no_puede_ver_grupos(self):
+        self.client.force_login(self.normal)
+        response = self.client.get(reverse("grupos"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_edita_grupo(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("editar_grupo", args=(self.grupo.pk,)),
+            {
+                "nombre": "Supervisión actualizada",
+                "descripcion": "Descripción actualizada",
+                "activo": "on",
+                "cupo_maximo": "12",
+                "minimo_administradores": "0",
+            },
+        )
+        self.assertRedirects(
+            response,
+            reverse("grupos"),
+            fetch_redirect_response=False,
+        )
+        self.grupo.refresh_from_db()
+        self.assertEqual(self.grupo.nombre, "Supervisión actualizada")
+        self.assertEqual(self.grupo.cupo_maximo, 12)
 
 
 class RolSistemaTests(TestCase):

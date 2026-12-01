@@ -26,8 +26,19 @@ from django.utils.http import (
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import CrearUsuarioForm, EditarUsuarioForm, LoginForm
-from .models import Bitacora, Cuenta, IntentoInicioSesion, RolSistema
+from .forms import (
+    CrearUsuarioForm,
+    EditarGrupoOrganizacionalForm,
+    EditarUsuarioForm,
+    LoginForm,
+)
+from .models import (
+    Bitacora,
+    Cuenta,
+    GrupoOrganizacional,
+    IntentoInicioSesion,
+    RolSistema,
+)
 from .auditoria import registrar_bitacora
 from .tokens import email_verification_token_generator
 from .decorators import administrador_required
@@ -933,6 +944,75 @@ def bitacora_view(request):
             "registros": page_obj.object_list,
             "accion": accion,
             "entidad": entidad,
+        },
+    )
+
+
+@administrador_required
+def grupos_view(request):
+    grupos = (
+        GrupoOrganizacional.objects
+        .select_related("grupo_django")
+        .prefetch_related("grupo_django__user_set")
+        .order_by("nombre")
+    )
+    return render(
+        request,
+        "cuentas/grupos.html",
+        {"grupos": grupos},
+    )
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def editar_grupo_view(request, pk):
+    grupo = get_object_or_404(
+        GrupoOrganizacional.objects.select_related("grupo_django"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        form = EditarGrupoOrganizacionalForm(request.POST, instance=grupo)
+        if form.is_valid():
+            anterior = {
+                "nombre": grupo.nombre,
+                "activo": grupo.activo,
+                "cupo_maximo": grupo.cupo_maximo,
+                "minimo_administradores": grupo.minimo_administradores,
+            }
+            form.save()
+            registrar_bitacora(
+                request,
+                "editar_grupo",
+                "Grupo organizacional",
+                grupo.pk,
+                anterior=anterior,
+                nuevo={
+                    "nombre": grupo.nombre,
+                    "activo": grupo.activo,
+                    "cupo_maximo": grupo.cupo_maximo,
+                    "minimo_administradores": grupo.minimo_administradores,
+                },
+            )
+            messages.success(
+                request,
+                "El grupo organizacional se actualizó correctamente.",
+            )
+            return redirect("grupos")
+        messages.error(
+            request,
+            "Revisa los datos del formulario antes de guardar.",
+        )
+    else:
+        form = EditarGrupoOrganizacionalForm(instance=grupo)
+
+    return render(
+        request,
+        "cuentas/editar_grupo.html",
+        {
+            "form": form,
+            "grupo": grupo,
+            "usuarios_activos": grupo.cantidad_usuarios_activos(),
         },
     )
 

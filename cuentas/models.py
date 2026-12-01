@@ -134,3 +134,35 @@ class Bitacora(models.Model):
 
     def __str__(self):
         return f"{self.fecha}: {self.accion} - {self.entidad}"
+
+
+class GrupoOrganizacional(models.Model):
+    codigo = models.CharField(max_length=20, unique=True)
+    nombre = models.CharField(max_length=120)
+    descripcion = models.TextField(blank=True)
+    grupo_django = models.OneToOneField(
+        Group,
+        on_delete=models.CASCADE,
+        related_name="grupo_organizacional",
+    )
+    activo = models.BooleanField(default=True)
+    cupo_maximo = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        help_text="Deja vacío si el grupo no tiene cupo máximo.",
+    )
+    minimo_administradores = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Mínimo de usuarios activos obligatorios.",
+    )
+
+    class Meta:
+        ordering = ("nombre",)
+        verbose_name = "grupo organizacional"
+        verbose_name_plural = "grupos organizacionales"
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
+
+    def cantidad_usuarios_activos(self):
+        return self.grupo_django.user_set.filter(is_active=True).count()

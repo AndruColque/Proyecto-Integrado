@@ -6,7 +6,13 @@ from django.contrib.auth.models import User, Group
 from django.conf import settings
 
 from .email_verification import programar_verificacion_correo
-from .models import Bitacora, Cuenta, IntentoInicioSesion, RolSistema
+from .models import (
+    Bitacora,
+    Cuenta,
+    GrupoOrganizacional,
+    IntentoInicioSesion,
+    RolSistema,
+)
 
 
 def _correo_esta_en_uso(correo, usuario=None):
@@ -199,6 +205,20 @@ class RolSistemaAdmin(admin.ModelAdmin):
     list_filter = ("protegido", "personalizable", "activo")
     search_fields = ("codigo", "nombre", "grupo__name")
     readonly_fields = ("codigo", "grupo")
+
+
+@admin.register(GrupoOrganizacional)
+class GrupoOrganizacionalAdmin(admin.ModelAdmin):
+    list_display = (
+        "codigo",
+        "nombre",
+        "grupo_django",
+        "activo",
+        "cupo_maximo",
+        "minimo_administradores",
+    )
+    list_filter = ("activo",)
+    search_fields = ("codigo", "nombre", "grupo_django__name")
 
 
 @admin.register(Bitacora)
