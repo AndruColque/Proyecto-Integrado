@@ -32,6 +32,9 @@
                     <td>{{ grupo.cupo_maximo|default:"Sin límite" }}</td>
                     <td>{% if grupo.activo %}Activo{% else %}Inactivo{% endif %}</td>
                     <td>
+                        <a href="{% url 'miembros_grupo' grupo.pk %}" class="btn-secondary">
+                            Miembros
+                        </a>
                         <a href="{% url 'editar_grupo' grupo.pk %}" class="btn-secondary">
                             Editar
                         </a>

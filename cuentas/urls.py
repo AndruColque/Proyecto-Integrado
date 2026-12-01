@@ -5,6 +5,7 @@ from .views import (
     editar_usuario_view,
     editar_grupo_view,
     grupos_view,
+    miembros_grupo_view,
     restablecer_password_usuario_view,
     gestion_roles_view,
     login_view,
@@ -61,6 +62,11 @@ urlpatterns = [
         'administracion/grupos/<int:pk>/editar/',
         editar_grupo_view,
         name='editar_grupo',
+    ),
+    path(
+        'administracion/grupos/<int:pk>/miembros/',
+        miembros_grupo_view,
+        name='miembros_grupo',
     ),
     path(
         'verify-email/<uidb64>/<token>/',

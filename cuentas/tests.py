@@ -118,6 +118,61 @@ class GrupoOrganizacionalTests(TestCase):
         self.assertEqual(self.grupo.nombre, "Supervisión actualizada")
         self.assertEqual(self.grupo.cupo_maximo, 12)
 
+    def test_administrador_asigna_miembro(self):
+        grupo_operaciones = GrupoOrganizacional.objects.get(codigo="GRP-03")
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("miembros_grupo", args=(grupo_operaciones.pk,)),
+            {"usuarios": [str(self.normal.pk)]},
+        )
+        self.assertRedirects(
+            response,
+            reverse("miembros_grupo", args=(grupo_operaciones.pk,)),
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(
+            self.normal.groups.filter(name="OPERADOR").exists()
+        )
+        registros = Bitacora.objects.filter(
+            accion="asignar_grupo",
+            entidad="Usuario",
+            entidad_id=str(self.normal.pk),
+        )
+        self.assertTrue(registros.exists())
+
+    def test_grupo_rechaza_exceso_de_cupo(self):
+        grupo_supervision = self.grupo
+        grupo_supervision.cupo_maximo = 1
+        grupo_supervision.save(update_fields=("cupo_maximo",))
+
+        normal_2 = get_user_model().objects.create_user(
+            username="normal_grupos_2",
+            email="normal_grupos_2@example.com",
+            password="Normal2026!",
+        )
+        Cuenta.objects.create(
+            usuario=normal_2,
+            correo="normal_grupos_2@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("miembros_grupo", args=(grupo_supervision.pk,)),
+            {
+                "usuarios": [
+                    str(self.normal.pk),
+                    str(normal_2.pk),
+                ]
+            },
+        )
+        self.assertRedirects(
+            response,
+            reverse("miembros_grupo", args=(grupo_supervision.pk,)),
+            fetch_redirect_response=False,
+        )
+
 
 class RolSistemaTests(TestCase):
     def test_roles_base_quedan_vinculados_a_grupos(self):

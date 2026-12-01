@@ -1016,3 +1016,160 @@ def editar_grupo_view(request, pk):
         },
     )
 
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def miembros_grupo_view(request, pk):
+    grupo = get_object_or_404(
+        GrupoOrganizacional.objects.select_related("grupo_django"),
+        pk=pk,
+    )
+    usuarios = (
+        get_user_model().objects
+        .select_related("cuenta")
+        .prefetch_related("groups")
+        .order_by("-date_joined")
+    )
+
+    if request.method == "POST":
+        seleccionados_ids = request.POST.getlist("usuarios")
+        candidatos = usuarios.filter(pk__in=seleccionados_ids)
+        seleccionados = set()
+        for usuario in candidatos:
+            try:
+                cuenta_activa = usuario.cuenta.activa
+            except Cuenta.DoesNotExist:
+                cuenta_activa = usuario.is_active
+            if usuario.is_active and cuenta_activa:
+                seleccionados.add(usuario)
+            else:
+                messages.error(
+                    request,
+                    "No puede asignar una cuenta inactiva a un grupo.",
+                )
+                return redirect("miembros_grupo", pk=grupo.pk)
+        actuales = set(
+            grupo.grupo_django.user_set.filter(is_active=True)
+        )
+
+        agregar = seleccionados - actuales
+        quitar = actuales - seleccionados
+
+        cantidad_resultante = (
+            len(seleccionados)
+            if seleccionados
+            else 0
+        )
+        if (
+            grupo.cupo_maximo is not None
+            and cantidad_resultante > grupo.cupo_maximo
+        ):
+            messages.error(
+                request,
+                f"El grupo excede su cupo máximo de {grupo.cupo_maximo} usuarios.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
+        if not grupo.activo and agregar:
+            messages.error(
+                request,
+                "No puede asignar usuarios a un grupo inactivo.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
+        for usuario in agregar:
+            if not usuario.is_active:
+                try:
+                    usuario_activo = usuario.cuenta.activa
+                except Cuenta.DoesNotExist:
+                    usuario_activo = False
+                if not usuario_activo:
+                    messages.error(
+                        request,
+                        "No puede asignar una cuenta inactiva a un grupo.",
+                    )
+                    return redirect("miembros_grupo", pk=grupo.pk)
+
+        for usuario in quitar:
+            if usuario.pk == request.user.pk and grupo.codigo == "GRP-01":
+                messages.error(
+                    request,
+                    "Operación no permitida: No puede removerse del grupo "
+                    "Administración TI y Seguridad.",
+                )
+                return redirect("miembros_grupo", pk=grupo.pk)
+            if _usuario_admin_activo(usuario):
+                administradores_activos = sum(
+                    1
+                    for candidato in (
+                        get_user_model().objects
+                        .filter(is_active=True)
+                        .select_related("cuenta")
+                        .prefetch_related("groups")
+                    )
+                    if _usuario_admin_activo(candidato)
+                )
+                if administradores_activos <= 1:
+                    messages.error(
+                        request,
+                        "Acción bloqueada: El sistema debe contar con al menos "
+                        "un Administrador activo.",
+                    )
+                    return redirect("miembros_grupo", pk=grupo.pk)
+
+        with transaction.atomic():
+            for usuario in agregar:
+                usuario.groups.add(grupo.grupo_django)
+                usuario.is_staff = (
+                    usuario.is_staff or grupo.grupo_django.name == "ADMIN_SYS"
+                )
+                usuario.save(update_fields=("is_staff",))
+                registrar_bitacora(
+                    request,
+                    "asignar_grupo",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={"grupo": "Sin asignar o grupo previo"},
+                    nuevo={
+                        "grupo": grupo.codigo,
+                        "rol": grupo.grupo_django.name,
+                    },
+                )
+
+            for usuario in quitar:
+                usuario.groups.remove(grupo.grupo_django)
+                if grupo.grupo_django.name == "ADMIN_SYS":
+                    usuario.is_staff = False
+                    usuario.save(update_fields=("is_staff",))
+                registrar_bitacora(
+                    request,
+                    "desvincular_grupo",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={
+                        "grupo": grupo.codigo,
+                        "rol": grupo.grupo_django.name,
+                    },
+                    nuevo={"grupo": "Desvinculado"},
+                )
+
+        messages.success(
+            request,
+            "La asignación de miembros del grupo se actualizó correctamente.",
+        )
+        return redirect("miembros_grupo", pk=grupo.pk)
+
+    miembros = set(
+        grupo.grupo_django.user_set.filter(is_active=True)
+    )
+    return render(
+        request,
+        "cuentas/miembros_grupo.html",
+        {
+            "grupo": grupo,
+            "usuarios": usuarios,
+            "miembros": miembros,
+            "usuarios_activos": grupo.cantidad_usuarios_activos(),
+        },
+    )
+
