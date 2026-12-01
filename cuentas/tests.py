@@ -61,6 +61,23 @@ class InactividadAdministrativaTests(TestCase):
         self.assertIn(response.status_code, (302, 403))
         self.assertFalse("_auth_user_id" in self.client.session)
 
+    def test_logout_elimina_marca_de_inactividad(self):
+        self.client.force_login(self.admin)
+        sesion = self.client.session
+        sesion["administrador_ultima_actividad"] = timezone.now().isoformat()
+        sesion.save()
+
+        response = self.client.post(reverse("logout"))
+
+        self.assertRedirects(
+            response,
+            reverse("login"),
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(
+            "administrador_ultima_actividad" in self.client.session
+        )
+
 
 class BitacoraTests(TestCase):
     def setUp(self):

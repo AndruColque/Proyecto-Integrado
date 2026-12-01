@@ -101,6 +101,10 @@ def _obtener_cuenta_superusuario(usuario):
 
 def _mostrar_acceso_concedido(request, usuario):
     auth_login(request, usuario)
+    if es_administrador(usuario):
+        request.session["administrador_ultima_actividad"] = (
+            timezone.now().isoformat()
+        )
     messages.success(
         request,
         "Acceso concedido. Redirigiendo al panel principal...",
@@ -374,6 +378,7 @@ def verify_email_view(request, uidb64, token):
 
 @require_POST
 def logout_view(request):
+    request.session.pop("administrador_ultima_actividad", None)
     auth_logout(request)
     return redirect("login")
 
