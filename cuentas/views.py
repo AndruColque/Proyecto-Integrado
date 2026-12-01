@@ -680,6 +680,13 @@ def cambiar_estado_usuario_view(request, pk):
         pk=pk,
     )
 
+    if request.POST.get("confirmacion") != "si":
+        messages.error(
+            request,
+            "¿Está seguro de que desea cambiar el estado del usuario?",
+        )
+        return redirect("gestion_roles")
+
     if request.user.pk == usuario.pk:
         messages.error(
             request,
@@ -749,14 +756,6 @@ def cambiar_estado_usuario_view(request, pk):
                 sesion.delete()
         registrar_bitacora(
             request,
-            "restablecer_contrasena",
-            "Usuario",
-            usuario.pk,
-            anterior={"contrasena": "No expuesta"},
-            nuevo={"contrasena": "Restablecida"},
-        )
-        registrar_bitacora(
-            request,
             "desactivar_usuario",
             "Usuario",
             usuario.pk,
@@ -778,12 +777,25 @@ def restablecer_password_usuario_view(request, pk):
     form = SetPasswordForm(usuario, request.POST or None)
 
     if request.method == "POST":
-        if form.is_valid():
+        clave_actual = request.POST.get("clave_actual", "")
+        clave_valida = request.user.check_password(clave_actual)
+        if not clave_valida:
+            form.add_error(None, "Debe ingresar su clave actual correctamente.")
+
+        if clave_valida and form.is_valid():
             form.save()
             for sesion in Session.objects.all():
                 datos_sesion = sesion.get_decoded()
                 if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
                     sesion.delete()
+            registrar_bitacora(
+                request,
+                "restablecer_contrasena",
+                "Usuario",
+                usuario.pk,
+                anterior={"contrasena": "No expuesta"},
+                nuevo={"contrasena": "Restablecida"},
+            )
             messages.success(
                 request,
                 "La contraseña del usuario se restableció correctamente.",

@@ -371,7 +371,8 @@ class GestionUsuariosTests(TestCase):
     def test_administrador_puede_desactivar_usuario(self):
         self.client.force_login(self.admin)
         response = self.client.post(
-            reverse("cambiar_estado_usuario", args=(self.normal.pk,))
+            reverse("cambiar_estado_usuario", args=(self.normal.pk,)),
+            {"confirmacion": "si"},
         )
 
         self.assertRedirects(
@@ -384,6 +385,21 @@ class GestionUsuariosTests(TestCase):
         self.assertFalse(self.normal.is_active)
         self.assertFalse(self.normal.cuenta.activa)
 
+    def test_desactivacion_sin_confirmacion_es_rechazada(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("cambiar_estado_usuario", args=(self.normal.pk,))
+        )
+        self.normal.refresh_from_db()
+        self.normal.cuenta.refresh_from_db()
+        self.assertTrue(self.normal.is_active)
+        self.assertTrue(self.normal.cuenta.activa)
+        self.assertRedirects(
+            response,
+            reverse("gestion_roles"),
+            fetch_redirect_response=False,
+        )
+
     def test_usuario_normal_no_puede_restablecer_una_contrasena(self):
         self.client.force_login(self.normal)
         response = self.client.post(
@@ -391,11 +407,26 @@ class GestionUsuariosTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_restablecimiento_rechaza_clave_actual_incorrecta(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("restablecer_password_usuario", args=(self.normal.pk,)),
+            {
+                "clave_actual": "Incorrecta2026!",
+                "new_password1": "Temporal2026!",
+                "new_password2": "Temporal2026!",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.normal.refresh_from_db()
+        self.assertFalse(self.normal.check_password("Temporal2026!"))
+
     def test_administrador_puede_restablecer_contrasena(self):
         self.client.force_login(self.admin)
         response = self.client.post(
             reverse("restablecer_password_usuario", args=(self.normal.pk,)),
             {
+                "clave_actual": "Admin2026!",
                 "new_password1": "Temporal2026!",
                 "new_password2": "Temporal2026!",
             },

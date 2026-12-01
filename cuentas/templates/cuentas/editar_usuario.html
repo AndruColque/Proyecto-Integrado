@@ -56,6 +56,13 @@
             {% endfor %}
         </div>
 
+        <div class="panel" id="vista-permisos-rol" style="margin-top:12px;">
+            <strong>Vista previa del rol efectivo</strong>
+            <p class="muted" id="texto-rol-seleccionado">
+                {{ rol_actual.name|default:"Sin rol seleccionado" }}
+            </p>
+        </div>
+
         <p>
             {% if es_propio_administrador %}
                 <input type="checkbox" checked disabled>
@@ -77,4 +84,40 @@
         </div>
     </form>
 </section>
+<script>
+    (() => {
+        const selectRol = document.querySelector('[name="rol"]');
+        const textoRol = document.getElementById("texto-rol-seleccionado");
+        if (!selectRol || !textoRol) {
+            return;
+        }
+
+        const descripciones = {
+            "ADMIN_SYS": "Acceso total a usuarios, grupos, roles y módulos.",
+            "GESTOR_OP": "Operación diaria, supervisión, reportes y consulta limitada.",
+            "OPERADOR": "Creación y edición de registros operativos.",
+            "AUDITOR": "Solo lectura y exportación de información.",
+            "CONSULTA": "Consulta básica de información autorizada.",
+        };
+
+        const actualizar = () => {
+            const texto = selectRol.options[selectRol.selectedIndex]?.text || "";
+            textoRol.textContent = texto;
+            if (texto.includes("Administrador")) {
+                textoRol.textContent += " — " + descripciones["ADMIN_SYS"];
+            } else if (texto.includes("Gestor")) {
+                textoRol.textContent += " — " + descripciones["GESTOR_OP"];
+            } else if (texto.includes("Operador")) {
+                textoRol.textContent += " — " + descripciones["OPERADOR"];
+            } else if (texto.includes("Auditor")) {
+                textoRol.textContent += " — " + descripciones["AUDITOR"];
+            } else if (texto.includes("Consulta")) {
+                textoRol.textContent += " — " + descripciones["CONSULTA"];
+            }
+        };
+
+        selectRol.addEventListener("change", actualizar);
+        actualizar();
+    })();
+</script>
 {% endblock %}
