@@ -1,9 +1,43 @@
 from django.urls import path
-from .views import login_view, logout_view, verify_email_view
+from .views import (
+    cambiar_estado_usuario_view,
+    crear_usuario_view,
+    editar_usuario_view,
+    restablecer_password_usuario_view,
+    gestion_roles_view,
+    login_view,
+    logout_view,
+    verify_email_view,
+)
 
 urlpatterns = [
     path('login/', login_view, name='login'),
     path('logout/', logout_view, name='logout'),
+    path(
+        'administracion/usuarios/nuevo/',
+        crear_usuario_view,
+        name='crear_usuario',
+    ),
+    path(
+        'administracion/usuarios/<int:pk>/editar/',
+        editar_usuario_view,
+        name='editar_usuario',
+    ),
+    path(
+        'administracion/usuarios/<int:pk>/estado/',
+        cambiar_estado_usuario_view,
+        name='cambiar_estado_usuario',
+    ),
+    path(
+        'administracion/usuarios/<int:pk>/password/',
+        restablecer_password_usuario_view,
+        name='restablecer_password_usuario',
+    ),
+    path(
+        'administracion/roles/',
+        gestion_roles_view,
+        name='gestion_roles',
+    ),
     path(
         'verify-email/<uidb64>/<token>/',
         verify_email_view,

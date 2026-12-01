@@ -1,0 +1,80 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Editar usuario · Riza tus Rizos{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Editar Usuario</h1>
+    <p class="muted">Usuario seleccionado: {{ usuario.get_full_name|default:usuario.username }}</p>
+
+    {% if es_propio_administrador %}
+    <div class="alert-msg alert-error">
+        Operación no permitida: No puede desactivar ni modificar el rol de su propia cuenta de Administrador.
+    </div>
+    {% endif %}
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <h2>Datos del usuario</h2>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert-msg alert-error">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <p>
+            <label>Nombre de usuario</label>
+            <input type="text" value="{{ usuario.username }}" disabled>
+        </p>
+
+        <div class="twocol">
+            {% for field in form %}
+                {% if field.name != "activo" %}
+                <p>
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {% if es_propio_administrador and field.name == "rol" %}
+                        <select disabled>
+                            <option>{{ rol_actual.name }}</option>
+                        </select>
+                        <input type="hidden" name="rol" value="{{ rol_actual.pk }}">
+                    {% else %}
+                        {{ field }}
+                    {% endif %}
+                    {% if field.errors %}
+                        {% for error in field.errors %}
+                            <span class="alert-msg alert-error" style="display:block; margin-top:6px;">
+                                {{ error }}
+                            </span>
+                        {% endfor %}
+                    {% endif %}
+                </p>
+                {% endif %}
+            {% endfor %}
+        </div>
+
+        <p>
+            {% if es_propio_administrador %}
+                <input type="checkbox" checked disabled>
+                <input type="hidden" name="activo" value="on">
+            {% else %}
+                {{ form.activo }}
+            {% endif %}
+            <label for="{{ form.activo.id_for_label }}" style="display:inline;">
+                {{ form.activo.label }}
+            </label>
+        </p>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
+            <a href="{% url 'restablecer_password_usuario' usuario.pk %}" class="btn-secondary">
+                Restablecer contraseña
+            </a>
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

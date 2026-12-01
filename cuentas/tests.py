@@ -8,6 +8,7 @@ from django.contrib import admin as django_admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.models import Group
 from django.contrib.sessions.models import Session
 from django.core import mail
 from django.core.exceptions import ValidationError
@@ -18,6 +19,138 @@ from django.utils.http import urlsafe_base64_encode
 
 from .models import Cuenta, IntentoInicioSesion
 from .tokens import email_verification_token_generator
+
+
+class GestionUsuariosTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        self.normal = get_user_model().objects.create_user(
+            username="normal",
+            email="normal@example.com",
+            password="Normal2026!",
+        )
+        Cuenta.objects.create(
+            usuario=self.normal,
+            correo="normal@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+
+    def test_usuario_normal_no_puede_acceder_a_edicion(self):
+        self.client.force_login(self.normal)
+        response = self.client.get(
+            reverse("editar_usuario", args=(self.normal.pk,))
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_puede_editar_usuario_y_cambiar_rol(self):
+        rol_operador = Group.objects.get_or_create(name="OPERADOR")[0]
+        rol_auditor = Group.objects.get_or_create(name="AUDITOR")[0]
+        self.normal.groups.add(rol_operador)
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("editar_usuario", args=(self.normal.pk,)),
+            {
+                "nombre": "Usuario",
+                "apellidos": "Normal",
+                "correo": "actualizado@example.com",
+                "rol": str(rol_auditor.pk),
+                "activo": "on",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("gestion_roles"),
+            fetch_redirect_response=False,
+        )
+        self.normal.refresh_from_db()
+        self.normal.cuenta.refresh_from_db()
+        self.assertEqual(self.normal.first_name, "Usuario")
+        self.assertEqual(self.normal.last_name, "Normal")
+        self.assertEqual(self.normal.email, "actualizado@example.com")
+        self.assertEqual(self.normal.cuenta.correo, "actualizado@example.com")
+        self.assertFalse(self.normal.cuenta.correo_verificado)
+        self.assertTrue(self.normal.groups.filter(pk=rol_auditor.pk).exists())
+        self.assertFalse(self.normal.groups.filter(pk=rol_operador.pk).exists())
+
+    def test_administrador_no_puede_degradarse_a_si_mismo(self):
+        administrador = Group.objects.get_or_create(name="ADMIN_SYS")[0]
+        self.admin.groups.add(administrador)
+        operador = Group.objects.get_or_create(name="OPERADOR")[0]
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("editar_usuario", args=(self.admin.pk,)),
+            {
+                "nombre": "Admin",
+                "apellidos": "Sistema",
+                "correo": self.admin.email,
+                "rol": str(operador.pk),
+                "activo": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "No puede desactivar ni modificar el rol",
+            status_code=200,
+        )
+        self.assertTrue(self.admin.groups.filter(pk=administrador.pk).exists())
+
+    def test_usuario_normal_no_puede_cambiar_el_estado(self):
+        self.client.force_login(self.normal)
+        response = self.client.post(
+            reverse("cambiar_estado_usuario", args=(self.normal.pk,))
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_puede_desactivar_usuario(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("cambiar_estado_usuario", args=(self.normal.pk,))
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("gestion_roles"),
+            fetch_redirect_response=False,
+        )
+        self.normal.refresh_from_db()
+        self.normal.cuenta.refresh_from_db()
+        self.assertFalse(self.normal.is_active)
+        self.assertFalse(self.normal.cuenta.activa)
+
+    def test_usuario_normal_no_puede_restablecer_una_contrasena(self):
+        self.client.force_login(self.normal)
+        response = self.client.post(
+            reverse("restablecer_password_usuario", args=(self.normal.pk,))
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_puede_restablecer_contrasena(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("restablecer_password_usuario", args=(self.normal.pk,)),
+            {
+                "new_password1": "Temporal2026!",
+                "new_password2": "Temporal2026!",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("editar_usuario", args=(self.normal.pk,)),
+            fetch_redirect_response=False,
+        )
+        self.normal.refresh_from_db()
+        self.assertTrue(self.normal.check_password("Temporal2026!"))
 
 
 class LoginTests(TestCase):
