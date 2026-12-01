@@ -1,17 +1,16 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.contrib.auth.models import User
-from django import forms
 
+from .email_verification import programar_verificacion_correo
 from .models import Cuenta, IntentoInicioSesion
 
 
-def _correo_esta_en_uso(correo, usuario=None, cuenta=None):
+def _correo_esta_en_uso(correo, usuario=None):
     cuentas = Cuenta.objects.filter(correo__iexact=correo)
     usuarios = User.objects.filter(email__iexact=correo)
-    if cuenta is not None:
-        cuentas = cuentas.exclude(pk=cuenta.pk)
     if usuario is not None:
         cuentas = cuentas.exclude(usuario=usuario)
         usuarios = usuarios.exclude(pk=usuario.pk)
@@ -56,29 +55,57 @@ class CuentaUserChangeForm(UserChangeForm):
         return email
 
 
-class CuentaAdminForm(forms.ModelForm):
-    class Meta:
-        model = Cuenta
-        fields = "__all__"
-
-    def clean_correo(self):
-        correo = self.cleaned_data["correo"].strip().lower()
-        if _correo_esta_en_uso(
-            correo,
-            usuario=self.cleaned_data.get("usuario"),
-            cuenta=self.instance if self.instance.pk else None,
-        ):
-            raise forms.ValidationError("Ya existe una cuenta con este correo electrónico.")
-        return correo
-
-
 admin.site.unregister(User)
+
+
+class CuentaInline(admin.StackedInline):
+    model = Cuenta
+    fields = ("correo", "correo_verificado", "activa")
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class VerificacionCorreoFilter(admin.SimpleListFilter):
+    title = "verificación del correo"
+    parameter_name = "verificacion_correo"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("verificado", "Verificado"),
+            ("pendiente", "Pendiente"),
+            ("sin_cuenta", "Sin cuenta asociada"),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "verificado":
+            return queryset.filter(cuenta__correo_verificado=True)
+        if self.value() == "pendiente":
+            return queryset.filter(cuenta__correo_verificado=False)
+        if self.value() == "sin_cuenta":
+            return queryset.filter(cuenta__isnull=True)
+        return queryset
 
 
 @admin.register(User)
 class CuentaUserAdmin(UserAdmin):
     add_form = CuentaUserCreationForm
     form = CuentaUserChangeForm
+    inlines = (CuentaInline,)
+    list_display = (
+        "email",
+        "estado_verificacion",
+        "is_active",
+        "is_staff",
+    )
+    list_display_links = ("email",)
+    list_filter = (VerificacionCorreoFilter, "is_active", "is_staff")
+    search_fields = ("email", "username")
+    ordering = ("email",)
+    actions = ("reenviar_verificacion", "delete_selected")
     add_fieldsets = (
         (None, {
             "classes": ("wide",),
@@ -86,34 +113,59 @@ class CuentaUserAdmin(UserAdmin):
         }),
     )
 
+    def get_inline_instances(self, request, obj=None):
+        if obj is None:
+            return []
+        return super().get_inline_instances(request, obj)
+
     def save_model(self, request, obj, form, change):
+        if not change:
+            obj.is_active = form.cleaned_data["activa"]
         super().save_model(request, obj, form, change)
         correo = obj.email.strip().lower()
         if correo:
-            defaults = {"correo": correo}
-            if not change:
-                defaults["activa"] = form.cleaned_data["activa"]
-            Cuenta.objects.update_or_create(
+            defaults = {"correo": correo, "activa": obj.is_active}
+            correo_anterior = (form.initial.get("email") or "").strip().lower()
+            correo_cambio = not change or correo != correo_anterior
+            if correo_cambio:
+                defaults["correo_verificado"] = False
+            cuenta, creada = Cuenta.objects.update_or_create(
                 usuario=obj,
                 defaults=defaults,
             )
+            if correo_cambio or creada:
+                programar_verificacion_correo(request, cuenta)
+                self.message_user(
+                    request,
+                    "Se programó el envío del enlace de verificación del correo.",
+                    level=messages.INFO,
+                )
 
+    @admin.display(
+        description="Verificación del correo",
+        ordering="cuenta__correo_verificado",
+    )
+    def estado_verificacion(self, obj):
+        try:
+            return "Verificado" if obj.cuenta.correo_verificado else "Pendiente"
+        except Cuenta.DoesNotExist:
+            return "Sin cuenta asociada"
 
-@admin.register(Cuenta)
-class CuentaAdmin(admin.ModelAdmin):
-    form = CuentaAdminForm
-    list_display = ("correo", "usuario", "activa", "intentos_fallidos", "bloqueada_hasta")
-    list_filter = ("activa",)
-    search_fields = ("correo", "usuario__username")
-    readonly_fields = ("intentos_fallidos", "bloqueada_hasta")
-
-    def save_model(self, request, obj, form, change):
-        obj.correo = obj.correo.strip().lower()
-        super().save_model(request, obj, form, change)
-        if obj.usuario.email != obj.correo or obj.usuario.is_active != obj.activa:
-            obj.usuario.email = obj.correo
-            obj.usuario.is_active = obj.activa
-            obj.usuario.save(update_fields=("email", "is_active"))
+    @admin.action(description="Reenviar enlace de verificación a las seleccionadas")
+    def reenviar_verificacion(self, request, queryset):
+        cuentas_pendientes = Cuenta.objects.filter(
+            usuario__in=queryset,
+            correo_verificado=False,
+        ).select_related("usuario")
+        cantidad = 0
+        for cuenta in cuentas_pendientes:
+            programar_verificacion_correo(request, cuenta)
+            cantidad += 1
+        self.message_user(
+            request,
+            f"Se programó el envío de {cantidad} enlace(s) de verificación.",
+            level=messages.INFO if cantidad else messages.WARNING,
+        )
 
 
 @admin.register(IntentoInicioSesion)

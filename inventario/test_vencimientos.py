@@ -88,7 +88,11 @@ class AlertasViewTests(TestCase):
             username=email,
             email=email,
         )
-        Cuenta.objects.create(usuario=usuario, correo=email)
+        Cuenta.objects.create(
+            usuario=usuario,
+            correo=email,
+            correo_verificado=True,
+        )
         self.client.force_login(usuario)
 
         categoria = Categoria.objects.create(nombre="Cuidado")

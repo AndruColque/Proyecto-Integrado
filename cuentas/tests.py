@@ -1,23 +1,34 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from smtplib import SMTPAuthenticationError
+from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib import admin as django_admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.sessions.models import Session
+from django.core import mail
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
-from unittest.mock import patch
+from django.utils.http import urlsafe_base64_encode
 
 from .models import Cuenta, IntentoInicioSesion
+from .tokens import email_verification_token_generator
 
 
 class LoginTests(TestCase):
     password = "Benjamin2026!"
 
-    def crear_cuenta(self, email="benjamin@example.com", activa=True):
+    def crear_cuenta(
+        self,
+        email="benjamin@example.com",
+        activa=True,
+        correo_verificado=True,
+    ):
         usuario = get_user_model().objects.create_user(
             username=email,
             email=email,
@@ -27,6 +38,7 @@ class LoginTests(TestCase):
             usuario=usuario,
             correo=email,
             activa=activa,
+            correo_verificado=correo_verificado,
         )
 
     def test_administrador_crea_usuario_y_cuenta_con_correo(self):
@@ -54,6 +66,7 @@ class LoginTests(TestCase):
         self.assertEqual(usuario.username, "nuevo@example.com")
         self.assertEqual(usuario.cuenta.correo, "nuevo@example.com")
         self.assertTrue(usuario.cuenta.activa)
+        self.assertFalse(usuario.cuenta.correo_verificado)
 
         self.client.post(
             reverse("admin:auth_user_add"),
@@ -68,6 +81,198 @@ class LoginTests(TestCase):
         self.assertFalse(
             get_user_model().objects.get(email="inactivo@example.com").cuenta.activa
         )
+        self.assertFalse(
+            get_user_model().objects.get(email="inactivo@example.com").is_active
+        )
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_cuenta_nueva_verifica_correo_solo_despues_de_confirmar(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        self.client.force_login(admin)
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(
+                reverse("admin:auth_user_add"),
+                {
+                    "email": "nuevo@example.com",
+                    "username": "",
+                    "password1": self.password,
+                    "password2": self.password,
+                    "activa": "on",
+                    "_save": "Guardar",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(callbacks)
+        self.assertEqual(len(mail.outbox), 1)
+        cuenta = Cuenta.objects.get(correo="nuevo@example.com")
+        self.assertFalse(cuenta.correo_verificado)
+
+        enlace_verificacion = next(
+            line.strip()
+            for line in mail.outbox[0].body.splitlines()
+            if line.strip().startswith("http")
+        )
+        url_verificacion = urlsplit(enlace_verificacion).path
+
+        response = self.client.get(url_verificacion)
+        self.assertContains(response, "Confirma que tienes acceso")
+        cuenta.refresh_from_db()
+        self.assertFalse(cuenta.correo_verificado)
+
+        response = self.client.post(url_verificacion)
+        self.assertContains(response, "Correo verificado")
+        cuenta.refresh_from_db()
+        self.assertTrue(cuenta.correo_verificado)
+
+    @patch(
+        "cuentas.email_verification.send_mail",
+        side_effect=SMTPAuthenticationError(535, b"Authentication failed"),
+    )
+    def test_fallo_de_envio_deja_cuenta_guardada_y_pendiente(self, _):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        self.client.force_login(admin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("admin:auth_user_add"),
+                {
+                    "email": "pendiente@example.com",
+                    "username": "",
+                    "password1": self.password,
+                    "password2": self.password,
+                    "activa": "on",
+                    "_save": "Guardar",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        cuenta = Cuenta.objects.get(correo="pendiente@example.com")
+        self.assertFalse(cuenta.correo_verificado)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_cambiar_correo_desde_admin_requiere_nueva_verificacion(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        cuenta = self.crear_cuenta(correo_verificado=True)
+        self.client.force_login(admin)
+        change_url = reverse("admin:auth_user_change", args=(cuenta.usuario_id,))
+        fecha_creacion = timezone.localtime(cuenta.usuario.date_joined)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                change_url,
+                {
+                    "username": cuenta.usuario.username,
+                    "first_name": "",
+                    "last_name": "",
+                    "email": "actualizado@example.com",
+                    "is_active": "on",
+                    "is_staff": "",
+                    "is_superuser": "",
+                    "groups": [],
+                    "user_permissions": [],
+                    "date_joined_0": fecha_creacion.strftime("%d/%m/%Y"),
+                    "date_joined_1": fecha_creacion.strftime("%H:%M:%S"),
+                    "initial-date_joined_0": fecha_creacion.strftime("%d/%m/%Y"),
+                    "initial-date_joined_1": fecha_creacion.strftime("%H:%M:%S"),
+                    "cuenta-TOTAL_FORMS": "1",
+                    "cuenta-INITIAL_FORMS": "1",
+                    "cuenta-MIN_NUM_FORMS": "0",
+                    "cuenta-MAX_NUM_FORMS": "1",
+                    "cuenta-0-id": str(cuenta.pk),
+                    "cuenta-0-usuario": str(cuenta.usuario_id),
+                    "_save": "Guardar",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        cuenta.refresh_from_db()
+        self.assertEqual(cuenta.correo, "actualizado@example.com")
+        self.assertFalse(cuenta.correo_verificado)
+        self.assertEqual(cuenta.usuario.email, "actualizado@example.com")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_admin_muestra_correos_y_estado_en_una_sola_lista(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        cuenta = self.crear_cuenta(correo_verificado=False)
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse("admin:auth_user_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, cuenta.correo)
+        self.assertContains(response, "Verificación del correo")
+        self.assertContains(response, "Pendiente")
+        self.assertFalse(django_admin.site.is_registered(Cuenta))
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_admin_reenvia_verificacion_desde_lista_de_usuarios(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        pendiente = self.crear_cuenta(
+            email="pendiente@example.com",
+            correo_verificado=False,
+        )
+        verificada = self.crear_cuenta(
+            email="verificada@example.com",
+            correo_verificado=True,
+        )
+        self.client.force_login(admin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("admin:auth_user_changelist"),
+                {
+                    "action": "reenviar_verificacion",
+                    "_selected_action": [
+                        str(pendiente.usuario_id),
+                        str(verificada.usuario_id),
+                    ],
+                    "index": "0",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(pendiente.correo, mail.outbox[0].to)
+
+    def test_admin_elimina_usuario_y_su_cuenta_asociada(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Admin2026!",
+        )
+        cuenta = self.crear_cuenta()
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse("admin:auth_user_delete", args=(cuenta.usuario_id,)),
+            {"post": "yes"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Cuenta.objects.filter(pk=cuenta.pk).exists())
+        self.assertFalse(get_user_model().objects.filter(pk=cuenta.usuario_id).exists())
 
     def test_administrador_rechaza_correo_de_usuario_sin_perfil(self):
         admin = get_user_model().objects.create_superuser(
@@ -164,6 +369,27 @@ class LoginTests(TestCase):
             IntentoInicioSesion.Resultado.EXITOSO,
         )
 
+    def test_cuenta_sin_correo_verificado_no_puede_iniciar_sesion(self):
+        cuenta = self.crear_cuenta(correo_verificado=False)
+
+        self.assertFalse(
+            self.client.login(
+                username=cuenta.usuario.username,
+                password=self.password,
+            )
+        )
+        response = self.client.post(
+            reverse("login"),
+            {"email": cuenta.correo, "password": self.password},
+        )
+
+        self.assertContains(response, "Confirma la propiedad de tu correo")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(
+            IntentoInicioSesion.objects.get().resultado,
+            IntentoInicioSesion.Resultado.CORREO_NO_VERIFICADO,
+        )
+
     def test_superusuario_con_correo_puede_provisionarse_al_ingresar_por_usuario(self):
         admin = get_user_model().objects.create_superuser(
             username="admin",
@@ -233,32 +459,64 @@ class LoginTests(TestCase):
         self.assertContains(response, "Iniciando sesión...")
         self.assertContains(response, "width: min(100%, 440px);")
 
-    def test_login_redirige_a_un_destino_interno_solicitado(self):
-        cuenta = self.crear_cuenta()
-        destino = reverse("alertas")
+    def test_login_siempre_redirige_al_panel_principal(self):
+        destinos = (reverse("alertas"), "https://example.org/")
 
-        response = self.client.post(
-            reverse("login"),
-            {"email": cuenta.correo, "password": self.password, "next": destino},
+        for indice, destino in enumerate(destinos):
+            with self.subTest(destino=destino):
+                self.client.logout()
+                cuenta = self.crear_cuenta(
+                    email=f"usuario{indice}@example.com",
+                )
+                response = self.client.post(
+                    reverse("login"),
+                    {
+                        "email": cuenta.correo,
+                        "password": self.password,
+                        "next": destino,
+                    },
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["destino"], reverse("home"))
+
+    def test_enlace_verificacion_expira_despues_de_15_minutos(self):
+        cuenta = self.crear_cuenta(correo_verificado=False)
+        emitido = datetime(2026, 11, 30, 12, 0, 0)
+        with patch.object(
+            email_verification_token_generator,
+            "_now",
+            return_value=emitido,
+        ):
+            token = email_verification_token_generator.make_token(cuenta.usuario)
+
+        uidb64 = urlsafe_base64_encode(str(cuenta.usuario_id).encode())
+        url = reverse(
+            "verify_email",
+            kwargs={"uidb64": uidb64, "token": token},
         )
+        with patch.object(
+            email_verification_token_generator,
+            "_now",
+            return_value=emitido + timedelta(minutes=14, seconds=59),
+        ):
+            self.assertTrue(
+                email_verification_token_generator.check_token(
+                    cuenta.usuario,
+                    token,
+                )
+            )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["destino"], destino)
+        with patch.object(
+            email_verification_token_generator,
+            "_now",
+            return_value=emitido + timedelta(minutes=15, seconds=1),
+        ):
+            response = self.client.get(url)
 
-    def test_login_no_redirige_a_un_destino_externo(self):
-        cuenta = self.crear_cuenta()
-
-        response = self.client.post(
-            reverse("login"),
-            {
-                "email": cuenta.correo,
-                "password": self.password,
-                "next": "https://example.org/",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["destino"], reverse("home"))
+        self.assertEqual(response.status_code, 400)
+        cuenta.refresh_from_db()
+        self.assertFalse(cuenta.correo_verificado)
 
     @override_settings(DEBUG=True, LOGIN_ALLOW_UNPROVISIONED_SUPERUSER=True)
     @patch("cuentas.views._tablas_cuentas_instaladas", return_value=False)

@@ -1,0 +1,71 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Verificar correo electrónico · Riza tus Rizos</title>
+    <link rel="stylesheet" href="{% static 'css/estilo.css' %}">
+    <style>
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: #f4f5f4;
+            color: #29312d;
+            font-family: system-ui, sans-serif;
+        }
+
+        main {
+            width: min(100%, 440px);
+            padding: 32px;
+            border: 1px solid #e6e9e7;
+            border-radius: 12px;
+            background: #fff;
+            box-shadow: 0 5px 18px rgb(34 53 43 / 5%);
+        }
+
+        h1 { margin-top: 0; font-size: 22px; }
+        p { color: #59645d; line-height: 1.55; }
+        form { margin-top: 24px; }
+        button, .login-link {
+            display: inline-block;
+            padding: 12px 18px;
+            border: 0;
+            border-radius: 8px;
+            background: #00ac69;
+            color: #fff;
+            font: inherit;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        {% if estado == "confirmar" %}
+            <h1>Verifica tu correo electrónico</h1>
+            <p>Confirma que tienes acceso a esta dirección para habilitar el inicio de sesión.</p>
+            <form method="post">
+                {% csrf_token %}
+                <button type="submit">Confirmar correo</button>
+            </form>
+        {% elif estado == "verificado" %}
+            <h1>Correo verificado</h1>
+            <p>Ya puedes iniciar sesión en el sistema.</p>
+            <a class="login-link" href="{% url 'login' %}">Ir al inicio de sesión</a>
+        {% elif estado == "ya_verificado" %}
+            <h1>Correo ya verificado</h1>
+            <p>Esta dirección ya fue confirmada.</p>
+            <a class="login-link" href="{% url 'login' %}">Ir al inicio de sesión</a>
+        {% else %}
+            <h1>Enlace no válido</h1>
+            <p>El enlace expiró o ya no es válido. Contacta al administrador para solicitar uno nuevo.</p>
+            <a class="login-link" href="{% url 'login' %}">Volver al inicio de sesión</a>
+        {% endif %}
+    </main>
+</body>
+</html>
