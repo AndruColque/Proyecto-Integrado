@@ -1,5 +1,9 @@
 from django import forms
 from .models import Lote, Producto, Salida
+from datetime import date
+
+FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
+FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
 
 class LotesForm(forms.ModelForm):
     class Meta:
@@ -21,6 +25,23 @@ class LotesForm(forms.ModelForm):
         self.fields['identificador'].required = True
         self.fields['existencias'].required = True
         self.fields['fecha_vencimiento'].required = False
+        self.fields['fecha_vencimiento'].widget.attrs.update({
+            'min': FECHA_VENCIMIENTO_MIN.isoformat(),
+            'max': FECHA_VENCIMIENTO_MAX.isoformat(),
+        })
+
+    def clean_fecha_vencimiento(self):
+        fecha = self.cleaned_data.get('fecha_vencimiento')
+        if fecha is None:
+            return fecha
+
+        if fecha < FECHA_VENCIMIENTO_MIN or fecha > FECHA_VENCIMIENTO_MAX:
+            raise forms.ValidationError(
+                f"Ingresa una fecha de vencimiento entre {FECHA_VENCIMIENTO_MIN.strftime('%d/%m/%Y')} "
+                f"y {FECHA_VENCIMIENTO_MAX.strftime('%d/%m/%Y')}."
+            )
+
+        return fecha
 
     def clean_identificador(self):
         identificador = (self.cleaned_data.get('identificador') or '').strip()

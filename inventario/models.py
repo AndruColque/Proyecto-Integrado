@@ -5,8 +5,11 @@ from django.db.models import Sum
 from django.utils import timezone
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from datetime import date
 
 UMBRAL_STOCK_BAJO = 10
+FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
+FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
 
 
 def _incluir_en_update_fields(kwargs, *campos):
@@ -143,6 +146,17 @@ class Lote(models.Model):
             _sincronizar_stock_producto(self.producto_id)
             if producto_anterior_id and producto_anterior_id != self.producto_id:
                 _sincronizar_stock_producto(producto_anterior_id)
+
+    def clean(self):
+        super().clean()
+        if self.fecha_vencimiento is not None:
+            if self.fecha_vencimiento < FECHA_VENCIMIENTO_MIN or self.fecha_vencimiento > FECHA_VENCIMIENTO_MAX:
+                raise ValidationError({
+                    "fecha_vencimiento": (
+                        f"La fecha de vencimiento debe estar entre {FECHA_VENCIMIENTO_MIN.strftime('%d/%m/%Y')} "
+                        f"y {FECHA_VENCIMIENTO_MAX.strftime('%d/%m/%Y')}."
+                    )
+                })
 
 
 def _sincronizar_stock_producto(producto_id):
