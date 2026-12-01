@@ -30,10 +30,7 @@
             <a href="{% url 'lotes' %}" class="{% if request.resolver_match.url_name == 'lotes' %}active{% endif %}">❖ &nbsp; Lotes</a>
             {% endif %}
             {% if perms.inventario.add_entrada or perms.inventario.add_salida %}
-            <a href="{% url 'movimientos' %}" class="{% if request.resolver_match.url_name == 'movimientos' %}active{% endif %}">⇄ &nbsp; Movimientos</a>
-            {% endif %}
-            {% if perms.inventario.view_entrada or perms.inventario.view_salida %}
-            <a href="{% url 'historial_movimientos' %}" class="{% if request.resolver_match.url_name == 'historial_movimientos' %}active{% endif %}">▤ &nbsp; Historial de movimientos</a>
+            <a href="{% url 'movimientos' %}" class="{% if request.resolver_match.url_name in 'movimientos,historial_movimientos' %}active{% endif %}">⇄ &nbsp; Movimientos</a>
             {% endif %}
             {% if perms.inventario.view_lote %}
             <a href="{% url 'alertas' %}" class="{% if request.resolver_match.url_name == 'alertas' %}active{% endif %}">⚠ &nbsp; Alertas de Vencimiento</a>
