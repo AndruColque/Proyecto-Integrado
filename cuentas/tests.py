@@ -27,6 +27,41 @@ from .models import (
 from .tokens import email_verification_token_generator
 
 
+class InactividadAdministrativaTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="admin_inactividad",
+            email="admin_inactividad@example.com",
+            password="Admin2026!",
+        )
+
+    def test_sesion_administrativa_sigue_activa_antes_15_minutos(self):
+        self.client.force_login(self.admin)
+        sesion = self.client.session
+        sesion["administrador_ultima_actividad"] = (
+            timezone.now() - timedelta(minutes=14)
+        ).isoformat()
+        sesion.save()
+
+        response = self.client.get(reverse("gestion_roles"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue("_auth_user_id" in self.client.session)
+
+    def test_sesion_administrativa_expira_despues_15_minutos(self):
+        self.client.force_login(self.admin)
+        sesion = self.client.session
+        sesion["administrador_ultima_actividad"] = (
+            timezone.now() - timedelta(minutes=16)
+        ).isoformat()
+        sesion.save()
+
+        response = self.client.get(reverse("gestion_roles"))
+
+        self.assertIn(response.status_code, (302, 403))
+        self.assertFalse("_auth_user_id" in self.client.session)
+
+
 class BitacoraTests(TestCase):
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser(
