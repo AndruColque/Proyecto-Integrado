@@ -27,7 +27,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import CrearUsuarioForm, EditarUsuarioForm, LoginForm
-from .models import Cuenta, IntentoInicioSesion, RolSistema
+from .models import Bitacora, Cuenta, IntentoInicioSesion, RolSistema
+from .auditoria import registrar_bitacora
 from .tokens import email_verification_token_generator
 from .decorators import administrador_required
 from .roles import es_administrador
@@ -446,6 +447,20 @@ def crear_usuario_view(request):
                     correo_verificado=False,
                 )
 
+            registrar_bitacora(
+                request,
+                "crear_usuario",
+                "Usuario",
+                usuario.pk,
+                anterior={},
+                nuevo={
+                    "username": usuario.username,
+                    "correo": datos["correo"],
+                    "rol": datos["rol"].name,
+                    "activo": datos["activo"],
+                },
+            )
+
             messages.success(
                 request,
                 "Usuario creado exitosamente. "
@@ -557,6 +572,8 @@ def editar_usuario_view(request, pk):
                 with transaction.atomic():
                     correo_anterior = cuenta.correo if cuenta else usuario.email
                     correo_cambio = datos["correo"] != correo_anterior.strip().lower()
+                    rol_anterior = rol_actual.name if rol_actual else ""
+                    estado_anterior = datos_iniciales["activo"]
 
                     usuario.first_name = datos["nombre"]
                     usuario.last_name = datos["apellidos"]
@@ -593,6 +610,25 @@ def editar_usuario_view(request, pk):
                         usuario=usuario,
                         defaults=defaults,
                     )
+
+                registrar_bitacora(
+                    request,
+                    "editar_usuario",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={
+                        "correo": correo_anterior,
+                        "rol": rol_anterior,
+                        "activo": estado_anterior,
+                    },
+                    nuevo={
+                        "nombre": datos["nombre"],
+                        "apellidos": datos["apellidos"],
+                        "correo": datos["correo"],
+                        "rol": datos["rol"].name,
+                        "activo": datos["activo"],
+                    },
+                )
 
                 messages.success(
                     request,
@@ -683,6 +719,14 @@ def cambiar_estado_usuario_view(request, pk):
 
     nombre = usuario.get_full_name() or usuario.username
     if nuevo_estado:
+        registrar_bitacora(
+            request,
+            "activar_usuario",
+            "Usuario",
+            usuario.pk,
+            anterior={"activo": False},
+            nuevo={"activo": True},
+        )
         messages.success(
             request,
             f"El usuario {nombre} ha sido activado correctamente.",
@@ -692,6 +736,22 @@ def cambiar_estado_usuario_view(request, pk):
             datos_sesion = sesion.get_decoded()
             if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
                 sesion.delete()
+        registrar_bitacora(
+            request,
+            "restablecer_contrasena",
+            "Usuario",
+            usuario.pk,
+            anterior={"contrasena": "No expuesta"},
+            nuevo={"contrasena": "Restablecida"},
+        )
+        registrar_bitacora(
+            request,
+            "desactivar_usuario",
+            "Usuario",
+            usuario.pk,
+            anterior={"activo": True},
+            nuevo={"activo": False},
+        )
         messages.success(
             request,
             f"El usuario {nombre} ha sido desactivado correctamente.",
@@ -811,7 +871,25 @@ def matriz_permisos_view(request, pk):
                     if f"{permiso.content_type.app_label}.{permiso.codename}" in codigos_permitidos:
                         seleccionados.add(permiso)
 
+            permisos_anterior = sorted(
+                permiso.codename
+                for permiso in rol.grupo.permissions.all()
+            )
             rol.grupo.permissions.set(seleccionados)
+            registrar_bitacora(
+                request,
+                "actualizar_permisos_rol",
+                "Rol",
+                rol.pk,
+                anterior={
+                    "codigo": rol.codigo,
+                    "permisos": permisos_anterior,
+                },
+                nuevo={
+                    "codigo": rol.codigo,
+                    "permisos": sorted(p.codename for p in seleccionados),
+                },
+            )
             messages.success(
                 request,
                 f"Los permisos del rol {rol.nombre} se actualizaron y aplicaron "
@@ -827,6 +905,34 @@ def matriz_permisos_view(request, pk):
             "modulos": modulos.items(),
             "permisos_asignados": permisos_asignados,
             "codigos_protegidos": set(_codigos_protegidos_admin()),
+        },
+    )
+
+
+@administrador_required
+@require_http_methods(["GET"])
+def bitacora_view(request):
+    registros = (
+        Bitacora.objects
+        .select_related("ejecutor")
+        .order_by("-fecha")
+    )
+    accion = request.GET.get("accion", "").strip()
+    entidad = request.GET.get("entidad", "").strip()
+    if accion:
+        registros = registros.filter(accion__icontains=accion)
+    if entidad:
+        registros = registros.filter(entidad__icontains=entidad)
+
+    page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "cuentas/bitacora.html",
+        {
+            "page_obj": page_obj,
+            "registros": page_obj.object_list,
+            "accion": accion,
+            "entidad": entidad,
         },
     )
 

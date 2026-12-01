@@ -17,8 +17,53 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode
 
-from .models import Cuenta, IntentoInicioSesion, RolSistema
+from .models import Bitacora, Cuenta, IntentoInicioSesion, RolSistema
 from .tokens import email_verification_token_generator
+
+
+class BitacoraTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="admin_auditoria",
+            email="admin_auditoria@example.com",
+            password="Admin2026!",
+        )
+        self.normal = get_user_model().objects.create_user(
+            username="normal_auditoria",
+            email="normal_auditoria@example.com",
+            password="Normal2026!",
+        )
+        Cuenta.objects.create(
+            usuario=self.normal,
+            correo="normal_auditoria@example.com",
+            activa=True,
+            correo_verificado=True,
+        )
+
+    def test_usuario_normal_no_puede_ver_bitacora(self):
+        self.client.force_login(self.normal)
+        response = self.client.get(reverse("bitacora"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_administrador_puede_ver_bitacora_y_registro_es_inmutable(self):
+        registro = Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="editar_usuario",
+            entidad="Usuario",
+            entidad_id="10",
+            valor_anterior={"activo": True},
+            valor_nuevo={"activo": False},
+        )
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("bitacora"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "editar_usuario")
+
+        with self.assertRaises(ValidationError):
+            registro.delete()
+        with self.assertRaises(ValidationError):
+            registro.accion = "modificado"
+            registro.save()
 
 
 class RolSistemaTests(TestCase):

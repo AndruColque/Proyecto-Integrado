@@ -40,6 +40,7 @@
             {% endif %}
             {% if request.user|es_administrador %}
             <a href="{% url 'gestion_roles' %}" class="{% if request.resolver_match.url_name == 'gestion_roles' %}active{% endif %}">⚙ &nbsp; Gestión de usuarios</a>
+            <a href="{% url 'bitacora' %}" class="{% if request.resolver_match.url_name == 'bitacora' %}active{% endif %}">▤ &nbsp; Bitácora</a>
             {% endif %}
         </nav>
 
