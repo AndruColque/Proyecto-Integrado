@@ -8,7 +8,10 @@ Django crea una base de datos de prueba aislada para estas pruebas.
 """
 
 from datetime import timedelta
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +25,7 @@ class BasePruebasFuncionales(TestCase):
             username="responsable-funcional",
             email="responsable-funcional@example.com",
             is_staff=True,
+            is_superuser=True,
         )
         Cuenta.objects.create(
             usuario=usuario,
@@ -124,6 +128,7 @@ class ProductosFuncionalesTests(BasePruebasFuncionales):
             producto=producto,
             lote=lote,
             cantidad=2,
+            motivo=Entrada.Motivo.COMPRA,
             responsable=self.responsable,
         )
 
@@ -197,10 +202,11 @@ class EntradasFuncionalesTests(BasePruebasFuncionales):
             reverse("movimientos"),
             {
                 "tipo": "entrada",
+                "submission_key": uuid4(),
                 "producto": producto.pk,
                 "lote": lote.pk,
                 "cantidad": "3",
-                "observaciones": "Entrada funcional",
+                "motivo": Entrada.Motivo.COMPRA,
             },
         )
         fin = timezone.now()
@@ -212,6 +218,7 @@ class EntradasFuncionalesTests(BasePruebasFuncionales):
         self.assertEqual(entrada.producto, producto)
         self.assertEqual(entrada.lote, lote)
         self.assertEqual(entrada.cantidad, 3)
+        self.assertEqual(entrada.motivo, Entrada.Motivo.COMPRA)
         self.assertEqual(entrada.responsable, self.responsable)
         self.assertGreaterEqual(entrada.fecha, inicio)
         self.assertLessEqual(entrada.fecha, fin)
@@ -237,9 +244,11 @@ class EntradasFuncionalesTests(BasePruebasFuncionales):
                     reverse("movimientos"),
                     {
                         "tipo": "entrada",
+                        "submission_key": uuid4(),
                         "producto": producto.pk,
                         "lote": lote.pk,
                         "cantidad": cantidad,
+                        "motivo": Entrada.Motivo.COMPRA,
                     },
                 )
 
@@ -265,9 +274,11 @@ class EntradasFuncionalesTests(BasePruebasFuncionales):
             reverse("movimientos"),
             {
                 "tipo": "entrada",
+                "submission_key": uuid4(),
                 "producto": producto.pk,
                 "lote": lote_ajeno.pk,
                 "cantidad": "1",
+                "motivo": Entrada.Motivo.COMPRA,
             },
         )
 
@@ -288,10 +299,11 @@ class SalidasFuncionalesTests(BasePruebasFuncionales):
             reverse("movimientos"),
             {
                 "tipo": "salida",
+                "submission_key": uuid4(),
                 "producto": producto.pk,
                 "lote": lote.pk,
                 "cantidad": "3",
-                "observaciones": "Salida funcional",
+                "motivo": Salida.Motivo.VENTA,
             },
         )
         fin = timezone.now()
@@ -303,6 +315,7 @@ class SalidasFuncionalesTests(BasePruebasFuncionales):
         self.assertEqual(salida.producto, producto)
         self.assertEqual(salida.lote, lote)
         self.assertEqual(salida.cantidad, 3)
+        self.assertEqual(salida.motivo, Salida.Motivo.VENTA)
         self.assertEqual(salida.responsable, self.responsable)
         self.assertGreaterEqual(salida.fecha, inicio)
         self.assertLessEqual(salida.fecha, fin)
@@ -326,9 +339,11 @@ class SalidasFuncionalesTests(BasePruebasFuncionales):
             reverse("movimientos"),
             {
                 "tipo": "salida",
+                "submission_key": uuid4(),
                 "producto": producto.pk,
                 "lote": lote.pk,
                 "cantidad": "11",
+                "motivo": Salida.Motivo.VENTA,
             },
         )
 
@@ -358,9 +373,11 @@ class SalidasFuncionalesTests(BasePruebasFuncionales):
                     reverse("movimientos"),
                     {
                         "tipo": "salida",
+                        "submission_key": uuid4(),
                         "producto": producto.pk,
                         "lote": lote.pk,
                         "cantidad": cantidad,
+                        "motivo": Salida.Motivo.VENTA,
                     },
                 )
                 self.assertEqual(respuesta.status_code, 200)
@@ -371,9 +388,11 @@ class SalidasFuncionalesTests(BasePruebasFuncionales):
             reverse("movimientos"),
             {
                 "tipo": "salida",
+                "submission_key": uuid4(),
                 "producto": producto.pk,
                 "lote": lote_ajeno.pk,
                 "cantidad": "1",
+                "motivo": Salida.Motivo.VENTA,
             },
         )
         self.assertEqual(respuesta.status_code, 200)
@@ -547,12 +566,14 @@ class HistorialFuncionalTests(BasePruebasFuncionales):
             producto=producto,
             lote=lote,
             cantidad=2,
+            motivo=Entrada.Motivo.COMPRA,
             responsable=self.responsable,
         )
         salida = Salida(
             producto=producto,
             lote=lote,
             cantidad=3,
+            motivo=Salida.Motivo.VENTA,
             responsable=self.responsable,
         )
         salida.save()
@@ -590,6 +611,7 @@ class HistorialFuncionalTests(BasePruebasFuncionales):
                 producto=producto,
                 lote=lote,
                 cantidad=1,
+                motivo=Entrada.Motivo.COMPRA,
                 responsable=self.responsable,
             )
 
@@ -627,6 +649,7 @@ class AutenticacionFuncionalTests(TestCase):
 
     def test_acceso_con_credenciales_validas_y_logout(self):
         cuenta = self.crear_cuenta()
+        cuenta.usuario.groups.add(Group.objects.get(name="ADMIN_SYS"))
 
         respuesta = self.client.post(
             reverse("login"),

@@ -1,0 +1,64 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Permisos · {{ rol.nombre }}{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Matriz de permisos</h1>
+    <p class="muted">{{ rol.nombre }} · {{ rol.codigo }}</p>
+
+    {% if rol.protegido %}
+    <div class="alert-msg" style="margin-top:16px;">
+        Rol protegido: los permisos mínimos administrativos están fijados y no pueden revocarse.
+    </div>
+    {% endif %}
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <form method="post">
+        {% csrf_token %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Aplicación</th>
+                        <th>Módulo</th>
+                        <th>Permiso</th>
+                        <th>Asignado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for clave, permisos_modulo in modulos %}
+                    {% for permiso in permisos_modulo %}
+                    <tr>
+                        <td>{{ clave.0 }}</td>
+                        <td>{{ clave.1 }}</td>
+                        <td>{{ permiso.name }}</td>
+                        <td>
+                            {% with clave_permiso=clave.0|add:"."|add:permiso.codename %}
+                            <input
+                                type="checkbox"
+                                name="permisos"
+                                value="{{ permiso.pk }}"
+                                {% if permiso in permisos_asignados %}checked{% endif %}
+                                {% if rol.protegido and clave_permiso in codigos_protegidos %}checked disabled{% endif %}
+                            >
+                            {% if rol.protegido and clave_permiso in codigos_protegidos %}
+                                <input type="hidden" name="permisos" value="{{ permiso.pk }}">
+                            {% endif %}
+                            {% endwith %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary">Guardar permisos</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

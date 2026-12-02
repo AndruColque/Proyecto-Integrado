@@ -13,24 +13,45 @@
         </div>
         <p class="muted">Usuario responsable: {{ request.user.get_username }}</p>
 
-        {% if salida_form.non_field_errors %}
+        {% if movimiento_form.non_field_errors %}
             <div class="alert-msg">
-                {% for error in salida_form.non_field_errors %}
+                {% for error in movimiento_form.non_field_errors %}
                     <div>{{ error }}</div>
                 {% endfor %}
             </div>
         {% endif %}
 
-        <form method="post" novalidate>
+        <form id="form-movimiento" method="post">
             {% csrf_token %}
+            {{ movimiento_form.submission_key }}
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px;">
                 <div>
                     <label for="id_tipo">Tipo</label><br>
                     <select name="tipo" id="id_tipo" required style="width: 100%; padding: 8px;">
-                        <option value="entrada" {% if request.POST.tipo == 'entrada' %}selected{% endif %}>Entrada (+)</option>
-                        <option value="salida" {% if request.POST.tipo == 'salida' %}selected{% endif %}>Salida (-)</option>
+                        <option value="entrada" {% if tipo_movimiento == 'entrada' %}selected{% endif %}>Entrada (+)</option>
+                        <option value="salida" {% if tipo_movimiento == 'salida' %}selected{% endif %}>Salida (-)</option>
                     </select>
+                </div>
+
+                <div>
+                    <label for="id_motivo">Motivo</label><br>
+                    <select name="motivo" id="id_motivo" required style="width: 100%; padding: 8px;">
+                        <option value="" {% if not movimiento_form.motivo.value %}selected{% endif %}>Selecciona un motivo...</option>
+                        <optgroup label="Motivos de entrada" data-tipo="entrada">
+                            {% for valor, etiqueta in motivos_entrada %}
+                                <option value="{{ valor }}" {% if movimiento_form.motivo.value == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        <optgroup label="Motivos de salida" data-tipo="salida">
+                            {% for valor, etiqueta in motivos_salida %}
+                                <option value="{{ valor }}" {% if movimiento_form.motivo.value == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                            {% endfor %}
+                        </optgroup>
+                    </select>
+                    {% for error in movimiento_form.motivo.errors %}
+                        <small style="color: #b91c1c;">{{ error }}</small>
+                    {% endfor %}
                 </div>
 
                 <div>
@@ -38,12 +59,12 @@
                     <select name="producto" id="id_producto" required style="width: 100%; padding: 8px;">
                         <option value="">Selecciona un producto...</option>
                         {% for producto in productos %}
-                            <option value="{{ producto.pk }}" {% if salida_form.producto.value|stringformat:"s" == producto.pk|stringformat:"s" %}selected{% endif %}>
+                            <option value="{{ producto.pk }}" {% if movimiento_form.producto.value|stringformat:"s" == producto.pk|stringformat:"s" %}selected{% endif %}>
                                 {{ producto.codigo }} - {{ producto.nombre }} (Stock: {{ producto.stock }})
                             </option>
                         {% endfor %}
                     </select>
-                    {% for error in salida_form.producto.errors %}
+                    {% for error in movimiento_form.producto.errors %}
                         <small style="color: #b91c1c;">{{ error }}</small>
                     {% endfor %}
                 </div>
@@ -53,60 +74,130 @@
                     <select name="lote" id="id_lote" required style="width: 100%; padding: 8px;">
                         <option value="">Selecciona un lote...</option>
                         {% for lote in lotes %}
-                            <option value="{{ lote.pk }}" {% if salida_form.lote.value|stringformat:"s" == lote.pk|stringformat:"s" %}selected{% endif %}>
+                            <option value="{{ lote.pk }}" {% if movimiento_form.lote.value|stringformat:"s" == lote.pk|stringformat:"s" %}selected{% endif %}>
                                 {{ lote.identificador }} · {{ lote.producto.nombre }} (Disp: {{ lote.existencias }})
                             </option>
                         {% endfor %}
                     </select>
-                    {% for error in salida_form.lote.errors %}
+                    {% for error in movimiento_form.lote.errors %}
                         <small style="color: #b91c1c;">{{ error }}</small>
                     {% endfor %}
                 </div>
 
                 <div>
                     <label for="id_cantidad">Cantidad</label><br>
-                    <input type="number" name="cantidad" id="id_cantidad" min="1" value="{{ salida_form.cantidad.value|default:'' }}" required style="width: 100%; padding: 8px;">
-                    {% for error in salida_form.cantidad.errors %}
+                    <input type="number" name="cantidad" id="id_cantidad" min="1" value="{{ movimiento_form.cantidad.value|default:'' }}" required style="width: 100%; padding: 8px;">
+                    {% for error in movimiento_form.cantidad.errors %}
                         <small style="color: #b91c1c;">{{ error }}</small>
                     {% endfor %}
                 </div>
             </div>
 
-            <div style="margin-bottom: 12px;">
-    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
-        <label for="id_observaciones">Observaciones (opcional, máx. 300 caracteres)</label>
-        <small id="contador-observaciones" class="muted">0 / 300</small>
-    </div>
-    <input
-        type="text"
-        name="observaciones"
-        id="id_observaciones"
-        maxlength="300"
-        value="{{ salida_form.observaciones.value|default:'' }}"
-        placeholder="Ej. Compra, venta, ajuste..."
-        style="width: 100%; padding: 8px;"
-    >
-    {% for error in salida_form.observaciones.errors %}
-        <small style="color: #b91c1c;">{{ error }}</small>
-    {% endfor %}
-</div>
+            <div id="campo-observaciones-merma" style="margin-bottom: 12px;" {% if tipo_movimiento != 'salida' or movimiento_form.motivo.value != 'merma' %}hidden{% endif %}>
+                <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+                    <label for="id_observaciones">Observaciones de la merma (obligatorias, máx. 300 caracteres)</label>
+                    <small id="contador-observaciones" class="muted">0 / 300</small>
+                </div>
+                <input
+                    type="text"
+                    name="observaciones"
+                    id="id_observaciones"
+                    maxlength="300"
+                    value="{{ salida_form.observaciones.value|default:'' }}"
+                    placeholder="Describe el motivo de la merma"
+                    style="width: 100%; padding: 8px;"
+                    {% if tipo_movimiento != 'salida' or movimiento_form.motivo.value != 'merma' %}disabled{% else %}required{% endif %}
+                >
+                {% for error in salida_form.observaciones.errors %}
+                    <small style="color: #b91c1c;">{{ error }}</small>
+                {% endfor %}
+            </div>
 
-<script>
-    (() => {
-        const inputObs = document.getElementById("id_observaciones");
-        const contador = document.getElementById("contador-observaciones");
-        if (!inputObs || !contador) return;
+            <button id="btn-guardar-movimiento" type="submit" class="btn-primary">Guardar movimiento</button>
 
-        const actualizarContador = () => {
-            contador.textContent = `${inputObs.value.length} / 300`;
-        };
+            <script>
+                (() => {
+                    const tipo = document.getElementById("id_tipo");
+                    const motivo = document.getElementById("id_motivo");
+                    const grupos = motivo.querySelectorAll("optgroup[data-tipo]");
+                    const producto = document.getElementById("id_producto");
+                    const lote = document.getElementById("id_lote");
+                    const cantidad = document.getElementById("id_cantidad");
+                    const campoObservaciones = document.getElementById("campo-observaciones-merma");
+                    const observaciones = document.getElementById("id_observaciones");
+                    const contador = document.getElementById("contador-observaciones");
+                    const formulario = document.getElementById("form-movimiento");
+                    const botonGuardar = document.getElementById("btn-guardar-movimiento");
+                    let envioEnCurso = false;
 
-        inputObs.addEventListener("input", actualizarContador);
-        actualizarContador();
-    })();
-</script>
+                    const actualizar = () => {
+                        grupos.forEach((grupo) => {
+                            const activo = grupo.dataset.tipo === tipo.value;
+                            grupo.hidden = !activo;
+                            grupo.disabled = !activo;
+                        });
 
-            <button type="submit" class="btn-primary">Guardar movimiento</button>
+                        const opcion = motivo.options[motivo.selectedIndex];
+                        if (
+                            opcion.parentElement.tagName === "OPTGROUP"
+                            && opcion.parentElement.dataset.tipo !== tipo.value
+                        ) {
+                            motivo.value = "";
+                        }
+
+                        const mostrarObservaciones =
+                            tipo.value === "salida" && motivo.value === "merma";
+                        campoObservaciones.hidden = !mostrarObservaciones;
+                        observaciones.disabled = !mostrarObservaciones;
+                        observaciones.required = mostrarObservaciones;
+                        if (!mostrarObservaciones) observaciones.value = "";
+                        contador.textContent = `${observaciones.value.length} / 300`;
+                    };
+
+                    tipo.addEventListener("change", () => {
+                        motivo.value = "";
+                        actualizar();
+                    });
+                    motivo.addEventListener("change", actualizar);
+                    observaciones.addEventListener("input", actualizar);
+                    actualizar();
+
+                    formulario.addEventListener("submit", (event) => {
+                        event.preventDefault();
+                        if (envioEnCurso) {
+                            return;
+                        }
+
+                        envioEnCurso = true;
+                        botonGuardar.disabled = true;
+                        botonGuardar.textContent = "Guardando...";
+
+                        const datos = new FormData(formulario);
+                        formulario.reset();
+                        tipo.value = "entrada";
+                        motivo.value = "";
+                        producto.value = "";
+                        lote.value = "";
+                        cantidad.value = "";
+                        observaciones.value = "";
+                        actualizar();
+
+                        const envio = document.createElement("form");
+                        envio.method = formulario.method;
+                        envio.action = formulario.action;
+                        envio.hidden = true;
+                        datos.forEach((valor, nombre) => {
+                            const campo = document.createElement("input");
+                            campo.type = "hidden";
+                            campo.name = nombre;
+                            campo.value = valor;
+                            envio.append(campo);
+                        });
+                        document.body.append(envio);
+                        HTMLFormElement.prototype.submit.call(envio);
+                    });
+                })();
+            </script>
         </form>
     </div>
 
@@ -119,6 +210,7 @@
                         <th>Producto</th>
                         <th>Lote</th>
                         <th>Cantidad</th>
+                        <th>Motivo</th>
                         <th>Fecha</th>
                         <th>Observaciones</th>
                     </tr>
@@ -129,11 +221,12 @@
                             <td>{{ entrada.producto.nombre }}</td>
                             <td>{{ entrada.lote.identificador|default:"-" }}</td>
                             <td>+{{ entrada.cantidad }}</td>
+                            <td>{{ entrada.get_motivo_display|default:"Sin especificar" }}</td>
                             <td>{{ entrada.fecha|date:"d/m/Y H:i" }}</td>
                             <td>{{ entrada.observaciones|default:"-" }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="5" class="muted">Sin entradas registradas.</td></tr>
+                        <tr><td colspan="6" class="muted">Sin entradas registradas.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -149,6 +242,7 @@
                         <th>Producto</th>
                         <th>Lote</th>
                         <th>Cantidad</th>
+                        <th>Motivo</th>
                         <th>Fecha</th>
                         <th>Observaciones</th>
                     </tr>
@@ -159,11 +253,12 @@
                             <td>{{ salida.producto.nombre }}</td>
                             <td>{{ salida.lote.identificador|default:"-" }}</td>
                             <td>-{{ salida.cantidad }}</td>
+                            <td>{{ salida.get_motivo_display|default:"Sin especificar" }}</td>
                             <td>{{ salida.fecha|date:"d/m/Y H:i" }}</td>
                             <td>{{ salida.observaciones|default:"-" }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="5" class="muted">Sin salidas registradas.</td></tr>
+                        <tr><td colspan="6" class="muted">Sin salidas registradas.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

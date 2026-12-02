@@ -2,10 +2,17 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group
+from django.conf import settings
 
 from .email_verification import programar_verificacion_correo
-from .models import Cuenta, IntentoInicioSesion
+from .models import (
+    Bitacora,
+    Cuenta,
+    GrupoOrganizacional,
+    IntentoInicioSesion,
+    RolSistema,
+)
 
 
 def _correo_esta_en_uso(correo, usuario=None):
@@ -56,6 +63,7 @@ class CuentaUserChangeForm(UserChangeForm):
 
 
 admin.site.unregister(User)
+admin.site.unregister(Group)
 
 
 class CuentaInline(admin.StackedInline):
@@ -182,4 +190,58 @@ class IntentoInicioSesionAdmin(admin.ModelAdmin):
         return request.user.has_perm("cuentas.view_intentoiniciosesion")
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+@admin.register(Group)
+class GrupoAdmin(admin.ModelAdmin):
+    list_display = ("name",)
+    search_fields = ("name",)
+    filter_horizontal = ("permissions",)
+
+
+@admin.register(RolSistema)
+class RolSistemaAdmin(admin.ModelAdmin):
+    list_display = ("codigo", "nombre", "grupo", "protegido", "personalizable", "activo")
+    list_filter = ("protegido", "personalizable", "activo")
+    search_fields = ("codigo", "nombre", "grupo__name")
+    readonly_fields = ("codigo", "grupo")
+
+
+@admin.register(GrupoOrganizacional)
+class GrupoOrganizacionalAdmin(admin.ModelAdmin):
+    list_display = (
+        "codigo",
+        "nombre",
+        "grupo_django",
+        "activo",
+        "cupo_maximo",
+        "minimo_administradores",
+    )
+    list_filter = ("activo",)
+    search_fields = ("codigo", "nombre", "grupo_django__name")
+
+
+@admin.register(Bitacora)
+class BitacoraAdmin(admin.ModelAdmin):
+    list_display = ("fecha", "ejecutor", "accion", "entidad", "entidad_id")
+    list_filter = ("accion", "entidad", "fecha")
+    search_fields = ("ejecutor__username", "ejecutor__email", "accion", "entidad")
+    readonly_fields = (
+        "ejecutor",
+        "accion",
+        "entidad",
+        "entidad_id",
+        "valor_anterior",
+        "valor_nuevo",
+        "fecha",
+        "direccion_ip",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False

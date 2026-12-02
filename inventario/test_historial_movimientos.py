@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -18,6 +19,7 @@ class HistorialMovimientosTests(TestCase):
             email="admin-inventario@example.com",
             password="test-password",
             is_staff=True,
+            is_superuser=True,
         )
         Cuenta.objects.create(
             usuario=self.administrador,
@@ -48,14 +50,16 @@ class HistorialMovimientosTests(TestCase):
             producto=self.producto,
             lote=self.lote,
             cantidad=2,
+            motivo=Entrada.Motivo.COMPRA,
             responsable=self.administrador,
         )
         salida = Salida.objects.create(
             producto=self.producto,
             lote=self.lote,
             cantidad=1,
+            motivo=Salida.Motivo.MERMA,
             responsable=self.administrador,
-            observaciones="Venta en mostrador",
+            observaciones="Producto dañado",
         )
         ahora = timezone.now()
         Entrada.objects.filter(pk=entrada.pk).update(fecha=ahora - timedelta(days=1))
@@ -68,7 +72,8 @@ class HistorialMovimientosTests(TestCase):
         self.assertEqual([movimiento["tipo"] for movimiento in movimientos], ["Salida", "Entrada"])
         self.assertEqual(movimientos[0]["responsable_texto"], self.administrador.username)
         self.assertEqual(movimientos[0]["categoria_texto"], "Cuidado")
-        self.assertEqual(movimientos[0]["observaciones_texto"], "Venta en mostrador")
+        self.assertEqual(movimientos[0]["motivo_texto"], "Merma")
+        self.assertEqual(movimientos[0]["observaciones_texto"], "Producto dañado")
 
     def test_filtros_paginacion_y_exportacion_csv(self):
         for cantidad in range(26):
@@ -76,12 +81,14 @@ class HistorialMovimientosTests(TestCase):
                 producto=self.producto,
                 lote=self.lote,
                 cantidad=1,
+                motivo=Entrada.Motivo.COMPRA,
                 responsable=self.administrador,
             )
         Salida.objects.create(
             producto=self.producto,
             lote=self.lote,
             cantidad=1,
+            motivo=Salida.Motivo.VENTA,
             responsable=self.administrador,
         )
 
@@ -113,6 +120,8 @@ class HistorialMovimientosTests(TestCase):
         self.assertIn("\r\n", contenido)
         self.assertIn("Usuario Responsable", contenido)
         self.assertIn("Categoría", contenido)
+        self.assertIn("Motivo", contenido)
+        self.assertIn("Venta", contenido)
         self.assertIn("Observaciones", contenido)
         self.assertIn("Salida", contenido)
         self.assertNotIn("Entrada", contenido)
@@ -121,9 +130,11 @@ class HistorialMovimientosTests(TestCase):
         url = reverse("movimientos")
         datos = {
             "tipo": "entrada",
+            "submission_key": uuid4(),
             "producto": self.producto.pk,
             "lote": self.lote.pk,
             "cantidad": 2,
+            "motivo": Entrada.Motivo.COMPRA,
             "responsable": self.otro_usuario.pk,
         }
         response = self.client.post(url, datos)
@@ -131,7 +142,12 @@ class HistorialMovimientosTests(TestCase):
         entrada = Entrada.objects.get()
         self.assertEqual(entrada.responsable, self.administrador)
 
-        datos.update(tipo="salida", cantidad=1)
+        datos.update(
+            tipo="salida",
+            cantidad=1,
+            motivo=Salida.Motivo.VENTA,
+            submission_key=uuid4(),
+        )
         response = self.client.post(url, datos)
         self.assertRedirects(response, url)
         salida = Salida.objects.get()
@@ -143,4 +159,4 @@ class HistorialMovimientosTests(TestCase):
         response = self.client.get(reverse("historial_movimientos"))
 
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/admin/login/", response["Location"])
+        self.assertIn("/login/", response["Location"])

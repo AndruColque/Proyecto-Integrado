@@ -1,16 +1,18 @@
 import csv
 from datetime import timedelta
 from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import CharField, F, Q, Sum, Value
+from django.db import IntegrityError
+from django.db.models import Case, CharField, F, Q, Sum, Value, When
 from django.http import HttpResponseBadRequest, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView, CreateView, UpdateView, View
-from .forms import MovimientoHistorialForm, ProductoForm, SalidaForm, LotesForm
+from .forms import EntradaForm, MovimientoHistorialForm, ProductoForm, SalidaForm, LotesForm
 from .models import Categoria, Entrada, Lote, Producto, Salida
 from .servicios_vencimientos import clasificar_vencimiento
 
@@ -74,8 +76,10 @@ def inicio_view(request):
 
 
 # 1. Listado de Productos
-class ProductoListView(ListView):
+class ProductoListView(PermissionRequiredMixin, ListView):
     model = Producto
+    permission_required = "inventario.view_producto"
+    raise_exception = True
     template_name = 'inventario/producto_list.html'
     context_object_name = 'productos'
     paginate_by = 10
@@ -98,8 +102,10 @@ class ProductoListView(ListView):
 
 
 # 2. Registro de Productos
-class ProductoCreateView(CreateView):
+class ProductoCreateView(PermissionRequiredMixin, CreateView):
     model = Producto
+    permission_required = "inventario.add_producto"
+    raise_exception = True
     form_class = ProductoForm
     template_name = 'inventario/producto_form.html'
     success_url = reverse_lazy('producto_list')
@@ -109,8 +115,10 @@ class ProductoCreateView(CreateView):
         return super().form_valid(form)
 
 # 2.1 Registro de Lotes
-class LotesCreateView(CreateView):
+class LotesCreateView(PermissionRequiredMixin, CreateView):
     model = Lote
+    permission_required = "inventario.add_lote"
+    raise_exception = True
     form_class = LotesForm
     template_name = 'inventario/formulario_lote.html'
     success_url = reverse_lazy('lotes')
@@ -120,8 +128,10 @@ class LotesCreateView(CreateView):
         return super().form_valid(form)
 
 # 3. Edición de Productos
-class ProductoUpdateView(UpdateView):
+class ProductoUpdateView(PermissionRequiredMixin, UpdateView):
     model = Producto
+    permission_required = "inventario.change_producto"
+    raise_exception = True
     form_class = ProductoForm
     template_name = 'inventario/producto_form.html'
     success_url = reverse_lazy('producto_list')
@@ -132,7 +142,9 @@ class ProductoUpdateView(UpdateView):
 
 
 # 4. Desactivación de Producto
-class ProductoDesactivarView(View):
+class ProductoDesactivarView(PermissionRequiredMixin, View):
+    permission_required = "inventario.change_producto"
+    raise_exception = True
     def post(self, request, pk, *args, **kwargs):
         producto = get_object_or_404(Producto, pk=pk)
         producto.esta_activo = not producto.esta_activo
@@ -146,6 +158,7 @@ class ProductoDesactivarView(View):
         return redirect('producto_list')
 
 # 4.5. Inventario (Tienda y Peluquería)
+@permission_required("inventario.view_producto", raise_exception=True)
 def inventario_view(request):
     query = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
@@ -218,6 +231,7 @@ def inventario_view(request):
     )
 
 # 5. Gestión de Lotes
+@permission_required("inventario.view_lote", raise_exception=True)
 def lotes_view(request):
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=30)
@@ -242,6 +256,7 @@ def lotes_view(request):
     )
 
 # 7. Alertas de Lotes
+@permission_required("inventario.view_lote", raise_exception=True)
 def alertas_view(request):
     hoy = timezone.localdate()
     limite_alerta = hoy + timedelta(days=150)
@@ -281,9 +296,6 @@ def alertas_view(request):
         dias_restantes = resultado["dias_restantes"]
         tipo = mapa_tipo.get(resultado["estado"], "vigente")
 
-        if tipo in ("tres_meses", "cinco_meses") and lote.existencias <= 0:
-            tipo = "vigente"
-
         lote.dias_restantes = dias_restantes
         lote.dias_vencido = abs(dias_restantes) if dias_restantes is not None else 0
         lote.alerta_tipo = tipo
@@ -293,7 +305,7 @@ def alertas_view(request):
             vencidos_count += 1
         elif tipo == "hoy":
             vence_hoy_count += 1
-        elif tipo in ("tres_meses", "cinco_meses"):
+        elif tipo in ("tres_meses", "cinco_meses") and lote.existencias > 0:
             por_vencer_count += 1
         elif tipo == "sin_fecha":
             sin_fecha_count += 1
@@ -305,7 +317,7 @@ def alertas_view(request):
             elif estado_filtro == tipo:
                 lotes_alerta.append(lote)
         else:
-            if tipo in ("vencido", "hoy", "tres_meses", "cinco_meses"):
+            if tipo in ("vencido", "hoy", "tres_meses", "cinco_meses", "vigente"):
                 lotes_alerta.append(lote)
 
     resumen = {
@@ -330,23 +342,37 @@ def alertas_view(request):
 
 
 # 6. Registro de Entradas y Salidas (Movimientos)
-@staff_member_required
+@permission_required("inventario.add_entrada", raise_exception=True)
 def movimientos_view(request):
     productos = Producto.objects.order_by("nombre")
     lotes = Lote.objects.select_related("producto").order_by("producto__nombre", "identificador")
+    entrada_form = EntradaForm()
     salida_form = SalidaForm()
+    tipo_movimiento = "entrada"
+    movimiento_form = entrada_form
 
     if request.method == "POST":
-        tipo = request.POST.get("tipo", "entrada")  # "entrada" o "salida"
+        tipo_movimiento = request.POST.get("tipo", "entrada")
         responsable = request.user
 
-        if tipo == "salida":
+        if tipo_movimiento == "salida":
             salida_form = SalidaForm(request.POST)
+            movimiento_form = salida_form
             if salida_form.is_valid():
                 salida = salida_form.save(commit=False)
                 salida.responsable = responsable
+                submission_key = salida_form.cleaned_data["submission_key"]
+                salida.idempotency_key = submission_key
+                if Salida.objects.filter(idempotency_key=submission_key).exists():
+                    messages.info(request, "Este movimiento ya fue registrado.")
+                    return redirect("movimientos")
                 try:
                     salida.save()
+                except IntegrityError:
+                    if Salida.objects.filter(idempotency_key=submission_key).exists():
+                        messages.info(request, "Este movimiento ya fue registrado.")
+                        return redirect("movimientos")
+                    raise
                 except ValidationError as exc:
                     if hasattr(exc, "message_dict"):
                         for campo, msgs in exc.message_dict.items():
@@ -363,41 +389,39 @@ def movimientos_view(request):
                     return redirect("movimientos")
             else:
                 messages.error(request, "Revisa los datos del formulario de salida.")
-        elif tipo == "entrada":
-            producto_id = request.POST.get("producto") or None
-            lote_id = request.POST.get("lote") or None
-            cantidad_raw = request.POST.get("cantidad", "").strip()
-            observaciones = request.POST.get("observaciones", "").strip()
-
-            try:
-                cantidad = int(cantidad_raw)
-            except (TypeError, ValueError):
-                messages.error(request, "Ingresa una cantidad numérica válida.")
+        elif tipo_movimiento == "entrada":
+            entrada_form = EntradaForm(request.POST)
+            movimiento_form = entrada_form
+            if not entrada_form.is_valid():
+                for field_errors in entrada_form.errors.values():
+                    for error in field_errors:
+                        messages.error(request, error)
                 return redirect("movimientos")
 
-            entrada = Entrada(
-                producto_id=producto_id,
-                lote_id=lote_id,
-                cantidad=cantidad,
-                responsable=responsable,
-                observaciones=observaciones or None,
-            )
+            entrada = entrada_form.save(commit=False)
+            entrada.responsable = responsable
+            submission_key = entrada_form.cleaned_data["submission_key"]
+            entrada.idempotency_key = submission_key
+            if Entrada.objects.filter(idempotency_key=submission_key).exists():
+                messages.info(request, "Este movimiento ya fue registrado.")
+                return redirect("movimientos")
             try:
                 entrada.save()
+            except IntegrityError:
+                if Entrada.objects.filter(idempotency_key=submission_key).exists():
+                    messages.info(request, "Este movimiento ya fue registrado.")
+                    return redirect("movimientos")
+                raise
             except ValidationError as exc:
-                if hasattr(exc, "message_dict"):
-                    for msgs in exc.message_dict.values():
-                        for msg in msgs:
-                            messages.error(request, msg)
-                else:
-                    for msg in exc.messages:
-                        messages.error(request, msg)
+                for error in exc.messages:
+                    messages.error(request, error)
                 return redirect("movimientos")
 
-            messages.success(request, f"Entrada registrada (+{cantidad}) correctamente.")
+            messages.success(request, f"Entrada registrada (+{entrada.cantidad}) correctamente.")
             return redirect("movimientos")
         else:
             messages.error(request, "Selecciona un tipo de movimiento válido (entrada o salida).")
+            tipo_movimiento = "entrada"
 
     entradas = Entrada.objects.select_related("producto", "lote", "responsable")[:15]
     salidas = Salida.objects.select_related("producto", "lote", "responsable")[:15]
@@ -410,7 +434,12 @@ def movimientos_view(request):
             "lotes": lotes,
             "entradas": entradas,
             "salidas": salidas,
+            "entrada_form": entrada_form,
             "salida_form": salida_form,
+            "movimiento_form": movimiento_form,
+            "tipo_movimiento": tipo_movimiento,
+            "motivos_entrada": Entrada.Motivo.choices,
+            "motivos_salida": Salida.Motivo.choices,
         },
     )
 
@@ -441,6 +470,7 @@ def _aplicar_filtros_movimiento(queryset, filtros):
 
 
 def _proyectar_movimientos(queryset, tipo):
+    opciones_motivo = (*Entrada.Motivo.choices, *Salida.Motivo.choices)
     return (
         queryset.order_by()
         .annotate(
@@ -450,6 +480,14 @@ def _proyectar_movimientos(queryset, tipo):
             categoria_texto=F("producto__categoria__nombre"),
             lote_texto=F("lote__identificador"),
             responsable_texto=F("responsable__username"),
+            motivo_texto=Case(
+                *(
+                    When(motivo=valor, then=Value(etiqueta))
+                    for valor, etiqueta in opciones_motivo
+                ),
+                default=Value("Sin especificar"),
+                output_field=CharField(),
+            ),
             observaciones_texto=F("observaciones"),
         )
         .values(
@@ -461,6 +499,7 @@ def _proyectar_movimientos(queryset, tipo):
             "categoria_texto",
             "lote_texto",
             "responsable_texto",
+            "motivo_texto",
             "observaciones_texto",
         )
     )
@@ -485,7 +524,7 @@ def _consultar_movimientos(filtros):
     )
 
 
-@staff_member_required
+@permission_required("inventario.view_entrada", raise_exception=True)
 def historial_movimientos_view(request):
     filtro_form = MovimientoHistorialForm(request.GET)
     movimientos = _consultar_movimientos(filtro_form.cleaned_data) if filtro_form.is_valid() else []
@@ -513,7 +552,7 @@ class _Echo:
         return value
 
 
-@staff_member_required
+@permission_required("inventario.view_entrada", raise_exception=True)
 def exportar_historial_movimientos_view(request):
     filtro_form = MovimientoHistorialForm(request.GET)
     if not filtro_form.is_valid():
@@ -534,6 +573,7 @@ def exportar_historial_movimientos_view(request):
         "Categoría",
         "Lote",
         "Usuario Responsable",
+        "Motivo",
         "Observaciones",
     )
 
@@ -550,6 +590,7 @@ def exportar_historial_movimientos_view(request):
                     movimiento["categoria_texto"] or "-",
                     movimiento["lote_texto"] or "-",
                     movimiento["responsable_texto"],
+                    movimiento["motivo_texto"],
                     movimiento["observaciones_texto"] or "-",
                 )
             )
