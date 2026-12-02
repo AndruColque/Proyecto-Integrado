@@ -38,6 +38,139 @@ body[data-theme="dark"] {
     --alert-error-text: #fda4af;
 }
 
+body[data-theme="warm"] {
+    --ink: #3d3026;
+    --green: #00AC69;
+    --green-hover: #008f55;
+    --ochre: #00AC69;
+    --white: #fffaf0;
+    --surface: #fffaf1;
+    --surface-alt: #f2eadb;
+    --hover-bg: #efe3cb;
+    --input-border: #d9cbb2;
+    --muted: #776956;
+    --line: #e6dcc8;
+    --row-line: #eee5d4;
+    --bg: #f7f2e7;
+    --sidebar: #30261D;
+    --sidebar-muted: #d8c8af;
+    --alert-bg: #f7edcf;
+    --alert-error-bg: #f8e5dc;
+    --alert-error-border: #dfb39f;
+    --alert-error-text: #803d27;
+}
+
+body[data-theme="emerald"] {
+    --ink: #3d3026;
+    --green: #00AC69;
+    --green-hover: #008f55;
+    --ochre: #F5B335;
+    --white: #fffaf0;
+    --surface: #fffaf1;
+    --surface-alt: #f2eadb;
+    --hover-bg: #008f55;
+    --input-border: #d9cbb2;
+    --muted: #776956;
+    --line: #e6dcc8;
+    --row-line: #eee5d4;
+    --bg: #f7f2e7;
+    --sidebar: #00AC69;
+    --alert-bg: #f7edcf;
+    --alert-error-bg: #f8e5dc;
+    --alert-error-border: #dfb39f;
+    --alert-error-text: #803d27;
+}
+
+body[data-theme="warm"] aside,
+body[data-theme="warm"] .profile {
+    background: var(--sidebar);
+    border-color: #4a2b20;
+}
+
+body[data-theme="warm"] .brand {
+    border-bottom-color: #4a2b20;
+}
+
+body[data-theme="warm"] .brand small,
+body[data-theme="warm"] .profile,
+body[data-theme="warm"] nav a {
+    color: #f5ead7;
+}
+
+body[data-theme="warm"] nav a:hover {
+    background: #594232;
+}
+
+body[data-theme="warm"] nav a.active {
+    background: #F5B335;
+    color: #30261D;
+}
+
+body[data-theme="warm"] button,
+body[data-theme="warm"] .btn-primary,
+body[data-theme="warm"] .btn-secondary,
+body[data-theme="warm"] .mobile-menu-btn {
+    background: #00AC69;
+    color: #FFFFFF;
+    border-color: #00AC69;
+}
+
+body[data-theme="warm"] button:hover,
+body[data-theme="warm"] .btn-primary:hover,
+body[data-theme="warm"] .btn-secondary:hover,
+body[data-theme="warm"] .mobile-menu-btn:hover {
+    background: #008f55;
+    color: #FFFFFF;
+}
+
+body[data-theme="warm"] #logout-form .btn-secondary {
+    background: #30261D;
+    color: #fffaf0;
+    border: 1px solid #F5B335;
+}
+
+body[data-theme="emerald"] aside,
+body[data-theme="emerald"] .profile {
+    background: var(--sidebar);
+    border-color: #008f55;
+}
+
+body[data-theme="emerald"] .brand {
+    border-bottom-color: #008f55;
+}
+
+body[data-theme="emerald"] .brand small,
+body[data-theme="emerald"] .profile,
+body[data-theme="emerald"] nav a {
+    color: #fffaf0;
+}
+
+body[data-theme="emerald"] nav a.active {
+    background: #E8E8E8;
+    color: #30261D;
+}
+
+body[data-theme="emerald"] button,
+body[data-theme="emerald"] .btn-primary,
+body[data-theme="emerald"] .btn-secondary,
+body[data-theme="emerald"] .mobile-menu-btn {
+    background: #00AC69;
+    color: #FFFFFF;
+    border-color: #00AC69;
+}
+
+body[data-theme="emerald"] button:hover,
+body[data-theme="emerald"] .btn-primary:hover,
+body[data-theme="emerald"] .btn-secondary:hover,
+body[data-theme="emerald"] .mobile-menu-btn:hover {
+    background: #008f55;
+    color: #FFFFFF;
+}
+
+body[data-theme="emerald"] #logout-form .btn-secondary {
+    border: 1px solid #c7c7c7;
+}
+
 * {
     box-sizing: border-box;
 }
@@ -75,8 +208,11 @@ aside {
 }
 
 .brand img {
-    max-width: 145px;
-    height: auto;
+    display: block;
+    width: 145px;
+    height: 86px;
+    margin: 0 auto;
+    object-fit: contain;
 }
 
 .brand small {
