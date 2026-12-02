@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
@@ -187,12 +189,33 @@ def sincronizar_stock_al_eliminar_lote(sender, instance, **kwargs):
 
 
 class Entrada(models.Model):
+    class Motivo(models.TextChoices):
+        COMPRA = "compra", "Compra"
+        AJUSTE_INVENTARIO = "ajuste_inventario", "Ajuste de inventario"
+        DEVOLUCION_REINTEGRACION = (
+            "devolucion_reintegracion",
+            "Devolución / reintegración",
+        )
+
     producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name="entradas")
     lote = models.ForeignKey(Lote, on_delete=models.CASCADE, related_name="entradas", null=True, blank=True)
     cantidad = models.PositiveIntegerField()
     fecha = models.DateTimeField(auto_now_add=True)
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="entradas_registradas"
+    )
+    motivo = models.CharField(
+        max_length=32,
+        choices=Motivo.choices,
+        null=True,
+        verbose_name="Motivo",
+    )
+    idempotency_key = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
     )
     observaciones = models.CharField(max_length=300, blank=True, null=True)
 
@@ -227,12 +250,31 @@ class Entrada(models.Model):
 
 
 class Salida(models.Model):
+    class Motivo(models.TextChoices):
+        VENTA = "venta", "Venta"
+        USO_SALON = "uso_salon", "Uso en salón"
+        VENCIDO = "vencido", "Vencido"
+        MERMA = "merma", "Merma"
+
     producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name="salidas")
     lote = models.ForeignKey(Lote, on_delete=models.CASCADE, related_name="salidas", null=True, blank=True)
     cantidad = models.PositiveIntegerField()
     fecha = models.DateTimeField(auto_now_add=True)
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="salidas_registradas"
+    )
+    motivo = models.CharField(
+        max_length=32,
+        choices=Motivo.choices,
+        null=True,
+        verbose_name="Motivo",
+    )
+    idempotency_key = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
     )
     observaciones = models.CharField(max_length=300, blank=True, null=True)
 
@@ -256,6 +298,15 @@ class Salida(models.Model):
 
     def clean(self):
         errores = {}
+        if self.motivo == self.Motivo.MERMA:
+            observaciones = (self.observaciones or "").strip()
+            if not observaciones:
+                errores["observaciones"] = "Ingresa las observaciones de la merma."
+            else:
+                self.observaciones = observaciones
+        else:
+            self.observaciones = None
+
         if not self.lote_id:
             errores["lote"] = "Debe seleccionar un lote."
         elif self.producto_id and self.lote.producto_id != self.producto_id:

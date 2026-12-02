@@ -43,10 +43,22 @@ class LoteAdmin(admin.ModelAdmin):
 
 class MovimientoAdmin(admin.ModelAdmin):
     exclude = ("responsable",)
-    list_display = ("id", "producto", "lote", "cantidad", "fecha", "responsable")
+    list_display = (
+        "id",
+        "producto",
+        "lote",
+        "cantidad",
+        "motivo_display",
+        "fecha",
+        "responsable",
+    )
     list_filter = ("fecha", "responsable")
     search_fields = ("producto__nombre", "lote__identificador")
     list_select_related = ("producto", "lote", "responsable")
+
+    @admin.display(description="Motivo")
+    def motivo_display(self, obj):
+        return obj.get_motivo_display() or "Sin especificar"
 
     def save_model(self, request, obj, form, change):
         if not change:
