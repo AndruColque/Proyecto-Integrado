@@ -66,6 +66,8 @@
                         <th>Producto</th>
                         <th>Lote</th>
                         <th>Usuario Responsable</th>
+                        <th>Motivo</th>
+                        <th>Observaciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -77,9 +79,11 @@
                             <td>{{ movimiento.producto_texto }}</td>
                             <td>{{ movimiento.lote_texto|default:"-" }}</td>
                             <td>{{ movimiento.responsable_texto }}</td>
+                            <td>{{ movimiento.motivo_texto }}</td>
+                            <td>{{ movimiento.observaciones_texto|default:"-" }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="6" class="muted">No hay movimientos que coincidan con los filtros.</td></tr>
+                        <tr><td colspan="8" class="muted">No hay movimientos que coincidan con los filtros.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
