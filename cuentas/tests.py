@@ -116,6 +116,10 @@ class BitacoraTests(TestCase):
         response = self.client.get(reverse("bitacora"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "editar_usuario")
+        self.assertContains(
+            response,
+            f'href="{reverse("gestion_roles")}" class="active"',
+        )
 
         with self.assertRaises(ValidationError):
             registro.delete()
@@ -150,6 +154,79 @@ class BitacoraTests(TestCase):
         self.assertContains(response, "nuevo@example.com")
         self.assertNotContains(response, "Grupo organizacional 2")
 
+    def test_bitacora_filtra_por_usuario_afectado_y_rol_actual_o_historico(self):
+        rol_auditor = RolSistema.objects.get(codigo="AUDITOR")
+        rol_consulta = RolSistema.objects.get(codigo="CONSULTA")
+        self.normal.groups.add(rol_auditor.grupo)
+        otro_usuario = get_user_model().objects.create_user(
+            username="otro_auditoria",
+            email="otro_auditoria@example.com",
+            password="Normal2026!",
+        )
+        otro_usuario.groups.add(rol_consulta.grupo)
+
+        Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="editar_usuario",
+            entidad="Usuario",
+            entidad_id=str(self.normal.pk),
+            valor_anterior={"rol": "OPERADOR"},
+            valor_nuevo={"rol": "AUDITOR"},
+        )
+        Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="editar_usuario",
+            entidad="Usuario",
+            entidad_id=str(otro_usuario.pk),
+            valor_anterior={"rol": "AUDITOR"},
+            valor_nuevo={"rol": "CONSULTA"},
+        )
+
+        self.client.force_login(self.admin)
+        response_por_rol = self.client.get(
+            reverse("bitacora"),
+            {"rol": str(rol_auditor.pk)},
+        )
+        self.assertEqual(response_por_rol.status_code, 200)
+        self.assertEqual(len(response_por_rol.context["registros"]), 2)
+
+        response = self.client.get(
+            reverse("bitacora"),
+            {"usuario": str(self.normal.pk), "rol": str(rol_auditor.pk)},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["registros"]), 1)
+        self.assertEqual(
+            response.context["registros"][0].entidad_id,
+            str(self.normal.pk),
+        )
+        self.assertContains(response, "Usuario afectado")
+        self.assertContains(response, "Rol del usuario")
+
+    def test_bitacora_muestra_resumen_legible_de_quien_y_que_cambio(self):
+        Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="editar_usuario",
+            entidad="Usuario",
+            entidad_id=str(self.normal.pk),
+            valor_anterior={"rol": "OPERADOR", "activo": True},
+            valor_nuevo={"rol": "AUDITOR", "activo": False},
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("bitacora"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ver resumen")
+        self.assertContains(response, "Responsable:")
+        self.assertContains(response, "Usuario afectado:")
+        self.assertContains(
+            response,
+            "Rol: Operador / Analista Funcional → Auditor / Control Interno",
+        )
+        self.assertContains(response, "Estado: Activo → Inactivo")
+
 
 class GrupoOrganizacionalTests(TestCase):
     def setUp(self):
@@ -178,6 +255,13 @@ class GrupoOrganizacionalTests(TestCase):
 
     def test_administrador_edita_grupo(self):
         self.client.force_login(self.admin)
+        response = self.client.get(reverse("grupos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            f'href="{reverse("gestion_roles")}" class="active"',
+        )
+
         response = self.client.post(
             reverse("editar_grupo", args=(self.grupo.pk,)),
             {
@@ -461,6 +545,12 @@ class GestionUsuariosTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, reverse("bitacora"))
         self.assertContains(response, reverse("grupos"))
+        self.assertContains(response, "gestion-overview-grid")
+        self.assertContains(response, "gestion-shortcuts")
+        self.assertContains(
+            response,
+            f'href="{reverse("gestion_roles")}" class="active"',
+        )
         self.assertContains(response, "gestion-user-name")
         self.assertContains(response, "gestion-link-button")
         resumen_admin = next(

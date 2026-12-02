@@ -96,30 +96,16 @@ nav {
     flex: 1 1 auto;
     min-height: 0;
     height: 0;
-    overflow-y: scroll;
+    overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    scrollbar-gutter: stable;
-    scrollbar-width: auto;
-    scrollbar-color: var(--muted) var(--surface-alt);
+    scrollbar-width: none;
     touch-action: pan-y;
 }
 
 nav::-webkit-scrollbar {
-    width: 10px;
-}
-
-nav::-webkit-scrollbar-track {
-    background: var(--surface-alt);
-    border-radius: 8px;
-}
-
-nav::-webkit-scrollbar-thumb {
-    background: var(--muted);
-    border: 2px solid var(--surface-alt);
-    border-radius: 8px;
-    min-height: 40px;
+    display: none;
 }
 
 nav a {
@@ -270,6 +256,64 @@ input[type="checkbox"] {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+}
+
+.bitacora-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(170px, .7fr);
+    align-items: end;
+    gap: 12px;
+}
+
+.bitacora-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.bitacora-table td {
+    vertical-align: top;
+}
+
+.bitacora-change-details {
+    min-width: 125px;
+}
+
+.bitacora-change-details summary {
+    color: var(--green);
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.bitacora-change-summary {
+    min-width: 240px;
+    max-width: 380px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    overflow-wrap: anywhere;
+}
+
+.bitacora-change-summary p {
+    margin: 0 0 5px;
+    font-size: 12px;
+}
+
+.bitacora-change-summary p strong,
+.bitacora-change-summary > strong {
+    display: inline;
+    margin: 0;
+    font-size: 13px;
+}
+
+.bitacora-change-summary ul {
+    padding-left: 18px;
+    margin: 6px 0 0;
+    font-size: 12px;
 }
 
 /* Tablas y estados */
@@ -442,15 +486,65 @@ th {
     margin-bottom: 18px;
 }
 
+.gestion-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+
 .gestion-edit-grid {
     grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr);
 }
 
 .gestion-user-form-card,
 .gestion-summary-card,
+.gestion-shortcuts-card,
 .gestion-user-list-card {
     padding: 24px;
     border-radius: 12px;
+}
+
+.gestion-shortcuts {
+    display: grid;
+    gap: 12px;
+}
+
+.gestion-shortcut {
+    position: relative;
+    display: grid;
+    gap: 6px;
+    min-height: 82px;
+    padding: 15px 44px 15px 16px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface-alt);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color .15s ease, transform .15s ease;
+}
+
+.gestion-shortcut:hover {
+    border-color: var(--green);
+    transform: translateY(-1px);
+}
+
+.gestion-shortcut-title {
+    font-weight: 700;
+}
+
+.gestion-shortcut .muted {
+    font-size: 12px;
+}
+
+.gestion-shortcut-arrow {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    color: var(--green);
+    font-size: 22px;
+    transform: translateY(-50%);
 }
 
 .gestion-card-heading {
@@ -822,6 +916,10 @@ th {
 }
 
 @media (max-width: 1100px) {
+    .bitacora-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .gestion-list-heading {
         align-items: stretch;
         flex-direction: column;
@@ -834,7 +932,8 @@ th {
 
 @media (max-width: 900px) {
     .gestion-form-grid,
-    .gestion-edit-grid {
+    .gestion-edit-grid,
+    .gestion-overview-grid {
         grid-template-columns: 1fr;
     }
 
@@ -845,6 +944,16 @@ th {
 }
 
 @media (max-width: 600px) {
+    .bitacora-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .bitacora-filter-actions,
+    .bitacora-filter-actions .btn-primary,
+    .bitacora-filter-actions .btn-secondary {
+        width: 100%;
+    }
+
     .gestion-heading-actions,
     .gestion-heading-actions .btn-primary,
     .gestion-heading-actions .btn-secondary {
@@ -868,6 +977,7 @@ th {
 
     .gestion-user-form-card,
     .gestion-summary-card,
+    .gestion-shortcuts-card,
     .gestion-user-list-card {
         padding: 16px;
     }

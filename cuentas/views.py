@@ -1076,6 +1076,79 @@ ACCIONES_BITACORA = (
 )
 
 
+ETIQUETAS_CAMPOS_BITACORA = {
+    "username": "Usuario",
+    "correo": "Correo",
+    "rol": "Rol",
+    "activo": "Estado",
+    "nombre": "Nombre",
+    "apellidos": "Apellidos",
+    "grupo": "Grupo",
+    "permisos": "Permisos",
+    "contrasena": "Contraseña",
+    "codigo": "Código",
+    "cupo_maximo": "Cupo máximo",
+    "minimo_administradores": "Mínimo de administradores",
+}
+
+
+def _valor_legible_bitacora(campo, valor, nombres_roles):
+    if campo == "activo" and isinstance(valor, bool):
+        return "Activo" if valor else "Inactivo"
+    if campo == "rol":
+        return nombres_roles.get(str(valor), str(valor))
+    if isinstance(valor, bool):
+        return "Sí" if valor else "No"
+    if isinstance(valor, (list, tuple, set)):
+        return ", ".join(str(item) for item in valor) or "Ninguno"
+    if valor in (None, ""):
+        return "—"
+    return str(valor)
+
+
+def _resumir_cambios_bitacora(registro, nombres_roles):
+    anterior = registro.valor_anterior or {}
+    nuevo = registro.valor_nuevo or {}
+    resumen = []
+
+    if "permisos" in anterior or "permisos" in nuevo:
+        permisos_anteriores = set(anterior.get("permisos", []))
+        permisos_nuevos = set(nuevo.get("permisos", []))
+        agregados = sorted(permisos_nuevos - permisos_anteriores)
+        retirados = sorted(permisos_anteriores - permisos_nuevos)
+        if agregados:
+            resumen.append("Permisos agregados: " + ", ".join(agregados))
+        if retirados:
+            resumen.append("Permisos retirados: " + ", ".join(retirados))
+
+    for campo in dict.fromkeys((*anterior.keys(), *nuevo.keys())):
+        if campo == "permisos" or anterior.get(campo) == nuevo.get(campo):
+            continue
+        etiqueta = ETIQUETAS_CAMPOS_BITACORA.get(
+            campo,
+            campo.replace("_", " ").capitalize(),
+        )
+        valor_nuevo = _valor_legible_bitacora(
+            campo,
+            nuevo.get(campo),
+            nombres_roles,
+        )
+        if campo not in anterior:
+            resumen.append(f"{etiqueta}: {valor_nuevo}")
+            continue
+        valor_anterior = _valor_legible_bitacora(
+            campo,
+            anterior.get(campo),
+            nombres_roles,
+        )
+        if campo not in nuevo:
+            resumen.append(f"{etiqueta}: {valor_anterior} → eliminado")
+        else:
+            resumen.append(f"{etiqueta}: {valor_anterior} → {valor_nuevo}")
+
+    return resumen or ["Sin diferencias detalladas."]
+
+
 @administrador_required
 @require_http_methods(["GET"])
 def bitacora_view(request):
@@ -1085,19 +1158,131 @@ def bitacora_view(request):
         .order_by("-fecha")
     )
     accion = request.GET.get("accion", "").strip()
-    entidad = request.GET.get("entidad", "").strip()
+    usuario_id = request.GET.get("usuario", "").strip()
+    rol_id = request.GET.get("rol", "").strip()
     if accion:
         registros = registros.filter(accion=accion)
-    if entidad:
-        registros = registros.filter(entidad__icontains=entidad)
+
+    Usuario = get_user_model()
+    if usuario_id:
+        registros = registros.filter(
+            entidad="Usuario",
+            entidad_id=usuario_id,
+        )
+
+    roles = list(
+        RolSistema.objects.select_related("grupo").order_by("nombre")
+    )
+    rol_seleccionado = next(
+        (rol for rol in roles if str(rol.pk) == rol_id),
+        None,
+    )
+    if rol_id:
+        if rol_seleccionado is None:
+            registros = registros.none()
+        else:
+            usuarios_con_rol = Usuario.objects.filter(
+                groups=rol_seleccionado.grupo
+            ).values_list("pk", flat=True)
+            valores_rol = (
+                rol_seleccionado.grupo.name,
+                rol_seleccionado.codigo,
+                rol_seleccionado.nombre,
+            )
+            registros = registros.filter(
+                Q(entidad="Usuario", entidad_id__in=usuarios_con_rol)
+                | Q(
+                    entidad="Usuario",
+                    valor_anterior__rol__in=valores_rol,
+                )
+                | Q(
+                    entidad="Usuario",
+                    valor_nuevo__rol__in=valores_rol,
+                )
+            )
 
     page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
     nombres_acciones = dict(ACCIONES_BITACORA)
     registros_pagina = list(page_obj.object_list)
+    identificadores_usuarios = {
+        registro.entidad_id
+        for registro in registros_pagina
+        if registro.entidad == "Usuario" and registro.entidad_id
+    }
+    usuarios_afectados = {
+        str(usuario.pk): usuario
+        for usuario in Usuario.objects.filter(pk__in=identificadores_usuarios)
+    }
+    identificadores_grupos = {
+        int(registro.entidad_id)
+        for registro in registros_pagina
+        if registro.entidad == "Grupo organizacional"
+        and registro.entidad_id.isdigit()
+    }
+    grupos_afectados = dict(
+        GrupoOrganizacional.objects.filter(
+            pk__in=identificadores_grupos
+        ).values_list("pk", "nombre")
+    )
+    identificadores_roles = {
+        int(registro.entidad_id)
+        for registro in registros_pagina
+        if registro.entidad == "Rol" and registro.entidad_id.isdigit()
+    }
+    roles_afectados = {
+        str(rol.pk): rol.nombre
+        for rol in RolSistema.objects.filter(pk__in=identificadores_roles)
+    }
+    nombres_roles = {}
+    for rol in roles:
+        nombres_roles[rol.grupo.name] = rol.nombre
+        nombres_roles[rol.codigo] = rol.nombre
+        nombres_roles[rol.nombre] = rol.nombre
+
     for registro in registros_pagina:
         registro.accion_legible = nombres_acciones.get(
             registro.accion,
             registro.accion.replace("_", " ").capitalize(),
+        )
+        usuario_afectado = usuarios_afectados.get(registro.entidad_id)
+        registro.usuario_afectado_nombre = (
+            usuario_afectado.get_full_name() or usuario_afectado.username
+            if usuario_afectado
+            else "—"
+        )
+        responsable = registro.ejecutor
+        registro.responsable_nombre = (
+            responsable.get_full_name() or responsable.username
+            if responsable
+            else "—"
+        )
+        if registro.entidad == "Usuario":
+            registro.elemento_afectado = "Cuenta de usuario"
+        elif registro.entidad == "Grupo organizacional":
+            nombre = grupos_afectados.get(
+                int(registro.entidad_id)
+                if registro.entidad_id.isdigit()
+                else None
+            )
+            registro.elemento_afectado = (
+                f"Grupo: {nombre}"
+                if nombre
+                else f"Grupo organizacional #{registro.entidad_id}"
+            )
+        elif registro.entidad == "Rol":
+            nombre = roles_afectados.get(registro.entidad_id)
+            registro.elemento_afectado = (
+                f"Rol: {nombre}" if nombre else f"Rol #{registro.entidad_id}"
+            )
+        else:
+            registro.elemento_afectado = (
+                f"{registro.entidad} #{registro.entidad_id}"
+                if registro.entidad_id
+                else registro.entidad
+            )
+        registro.cambios_resumen = _resumir_cambios_bitacora(
+            registro,
+            nombres_roles,
         )
 
     return render(
@@ -1107,7 +1292,12 @@ def bitacora_view(request):
             "page_obj": page_obj,
             "registros": registros_pagina,
             "accion": accion,
-            "entidad": entidad,
+            "usuario_id": usuario_id,
+            "rol_id": rol_id,
+            "usuarios_filtro": Usuario.objects.order_by(
+                "username"
+            ).only("pk", "username", "first_name", "last_name"),
+            "roles_filtro": roles,
             "acciones": ACCIONES_BITACORA,
         },
     )
