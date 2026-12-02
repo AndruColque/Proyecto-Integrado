@@ -8,7 +8,7 @@
 
     <link rel="icon" type="image/png" href="{% static 'css/img/1.png' %}">
 
-    <link rel="stylesheet" href="{% static 'css/estilo.css' %}?v=gestion-usuarios-20261202">
+    <link rel="stylesheet" href="{% static 'css/estilo.css' %}?v=emerald-logout-outline-20261202">
 </head>
 <body>
 
@@ -79,6 +79,9 @@
                     class="btn-secondary"
                     type="button"
                     aria-label="Cambiar tema"
+                    data-logo-light="{% static 'css/img/2.png' %}"
+                    data-logo-warm="{% static 'css/img/logo-calido.png' %}?v=warm-fit-v2-20261202"
+                    data-logo-emerald="{% static 'css/img/logo-esmeralda.png' %}?v=esmeralda-fit-v2-20261202"
                 >🌙 Modo oscuro</button>
             </div>
         </header>
@@ -99,16 +102,32 @@
         const themeKey = "riza-theme";
             const themeToggle = document.getElementById("theme-toggle");
 
+            const themes = ["light", "dark", "warm", "emerald"];
+            const themeLabels = {
+                light: "🌙 Modo oscuro",
+                dark: "🔥 Modo cálido",
+                warm: "🍃 Modo Esmeralda",
+                emerald: "☀️ Modo claro"
+            };
+
             const applyTheme = (theme) => {
-                const isDark = theme === "dark";
-                if (isDark) {
-                    document.body.setAttribute("data-theme", "dark");
-                } else {
+                const safeTheme = themes.includes(theme) ? theme : "light";
+                const brandLogo = document.querySelector(".brand img");
+                if (safeTheme === "light") {
                     document.body.removeAttribute("data-theme");
+                } else {
+                    document.body.setAttribute("data-theme", safeTheme);
                 }
                 if (themeToggle) {
-                    themeToggle.textContent = isDark ? "☀️ Modo claro" : "🌙 Modo oscuro";
-                    themeToggle.setAttribute("aria-pressed", String(isDark));
+                    themeToggle.textContent = themeLabels[safeTheme];
+                    themeToggle.setAttribute("aria-pressed", String(safeTheme !== "light"));
+                }
+                if (brandLogo && themeToggle) {
+                    const themeLogos = {
+                        warm: themeToggle.dataset.logoWarm,
+                        emerald: themeToggle.dataset.logoEmerald
+                    };
+                    brandLogo.src = themeLogos[safeTheme] || themeToggle.dataset.logoLight;
                 }
             };
 
@@ -117,7 +136,10 @@
 
             if (themeToggle) {
                 themeToggle.addEventListener("click", () => {
-                    const nextTheme = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+                    const currentTheme = themes.includes(document.body.getAttribute("data-theme"))
+                        ? document.body.getAttribute("data-theme")
+                        : "light";
+                    const nextTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.length];
                     localStorage.setItem(themeKey, nextTheme);
                     applyTheme(nextTheme);
                 });
