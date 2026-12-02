@@ -35,24 +35,24 @@
                 </thead>
                 <tbody>
                     {% for clave, permisos_modulo in modulos %}
-                    {% for permiso in permisos_modulo %}
+                    {% for permiso_ui in permisos_modulo %}
                     <tr>
                         <td>{{ clave.0 }}</td>
                         <td>{{ clave.1 }}</td>
-                        <td>{{ permiso.name }}</td>
+                        <td>{{ permiso_ui.nombre }}</td>
                         <td>
                             {% if es_rol_administrador %}
                             <input
                                 type="checkbox"
-                                {% if permiso in permisos_asignados %}checked{% endif %}
+                                {% if permiso_ui.objeto in permisos_asignados %}checked{% endif %}
                                 disabled
                             >
                             {% else %}
                             <input
                                 type="checkbox"
                                 name="permisos"
-                                value="{{ permiso.pk }}"
-                                {% if permiso in permisos_asignados %}checked{% endif %}
+                                value="{{ permiso_ui.objeto.pk }}"
+                                {% if permiso_ui.objeto in permisos_asignados %}checked{% endif %}
                             >
                             {% endif %}
                         </td>
