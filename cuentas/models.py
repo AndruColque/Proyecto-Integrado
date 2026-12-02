@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -93,3 +94,75 @@ class RolSistema(models.Model):
 
     def __str__(self):
         return f"{self.nombre} ({self.codigo})"
+
+
+class BitacoraQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError("Los registros de auditoría son inmutables.")
+
+
+class Bitacora(models.Model):
+    ejecutor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="acciones_auditadas",
+        blank=True,
+        null=True,
+    )
+    accion = models.CharField(max_length=100)
+    entidad = models.CharField(max_length=100)
+    entidad_id = models.CharField(max_length=64, blank=True)
+    valor_anterior = models.JSONField(default=dict, blank=True)
+    valor_nuevo = models.JSONField(default=dict, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+    direccion_ip = models.GenericIPAddressField(blank=True, null=True)
+
+    objects = BitacoraQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("-fecha",)
+        verbose_name = "registro de auditoría"
+        verbose_name_plural = "bitácora de auditoría"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Los registros de auditoría son inmutables.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Los registros de auditoría son inmutables.")
+
+    def __str__(self):
+        return f"{self.fecha}: {self.accion} - {self.entidad}"
+
+
+class GrupoOrganizacional(models.Model):
+    codigo = models.CharField(max_length=20, unique=True)
+    nombre = models.CharField(max_length=120)
+    descripcion = models.TextField(blank=True)
+    grupo_django = models.OneToOneField(
+        Group,
+        on_delete=models.CASCADE,
+        related_name="grupo_organizacional",
+    )
+    activo = models.BooleanField(default=True)
+    cupo_maximo = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        help_text="Deja vacío si el grupo no tiene cupo máximo.",
+    )
+    minimo_administradores = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Mínimo de usuarios activos obligatorios.",
+    )
+
+    class Meta:
+        ordering = ("nombre",)
+        verbose_name = "grupo organizacional"
+        verbose_name_plural = "grupos organizacionales"
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
+
+    def cantidad_usuarios_activos(self):
+        return self.grupo_django.user_set.filter(is_active=True).count()

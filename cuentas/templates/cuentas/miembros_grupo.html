@@ -1,0 +1,59 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Miembros · {{ grupo.nombre }}{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Miembros del grupo</h1>
+    <p class="muted">{{ grupo.codigo }} · {{ grupo.nombre }}</p>
+    <p>
+        Usuarios activos: <strong>{{ usuarios_activos }}</strong>
+        · Cupo: <strong>{{ grupo.cupo_maximo|default:"Sin límite" }}</strong>
+    </p>
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <form method="post">
+        {% csrf_token %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Usuario</th>
+                        <th>Correo</th>
+                        <th>Estado</th>
+                        <th>Asignado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for usuario in usuarios %}
+                    <tr>
+                        <td>{{ usuario.get_full_name|default:usuario.username }}</td>
+                        <td>{{ usuario.cuenta.correo|default:usuario.email }}</td>
+                        <td>
+                            {% if usuario.is_active and usuario.cuenta.activa %}Activo{% else %}Inactivo{% endif %}
+                        </td>
+                        <td>
+                            {% if usuario in miembros %}
+                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}" checked>
+                            {% else %}
+                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}">
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4">No hay usuarios registrados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+            <a href="{% url 'grupos' %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary">Guardar miembros</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Editar grupo · Riza tus Rizos{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Editar grupo organizacional</h1>
+    <p class="muted">{{ grupo.codigo }} · {{ grupo.nombre }}</p>
+    <p>Rol vinculado: <strong>{{ grupo.grupo_django.rol_sistema.nombre }}</strong></p>
+    <p>Usuarios activos actuales: <strong>{{ usuarios_activos }}</strong></p>
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+        <div class="alert-msg alert-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        {% for field in form %}
+        <p>
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+                {% for error in field.errors %}
+                <span class="alert-msg alert-error" style="display:block; margin-top:6px;">
+                    {{ error }}
+                </span>
+                {% endfor %}
+            {% endif %}
+        </p>
+        {% endfor %}
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <a href="{% url 'grupos' %}" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary">Guardar grupo</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

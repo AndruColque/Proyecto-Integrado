@@ -26,8 +26,20 @@ from django.utils.http import (
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import CrearUsuarioForm, EditarUsuarioForm, LoginForm
-from .models import Cuenta, IntentoInicioSesion, RolSistema
+from .forms import (
+    CrearUsuarioForm,
+    EditarGrupoOrganizacionalForm,
+    EditarUsuarioForm,
+    LoginForm,
+)
+from .models import (
+    Bitacora,
+    Cuenta,
+    GrupoOrganizacional,
+    IntentoInicioSesion,
+    RolSistema,
+)
+from .auditoria import registrar_bitacora
 from .tokens import email_verification_token_generator
 from .decorators import administrador_required
 from .roles import es_administrador
@@ -89,6 +101,10 @@ def _obtener_cuenta_superusuario(usuario):
 
 def _mostrar_acceso_concedido(request, usuario):
     auth_login(request, usuario)
+    if es_administrador(usuario):
+        request.session["administrador_ultima_actividad"] = (
+            timezone.now().isoformat()
+        )
     messages.success(
         request,
         "Acceso concedido. Redirigiendo al panel principal...",
@@ -362,6 +378,7 @@ def verify_email_view(request, uidb64, token):
 
 @require_POST
 def logout_view(request):
+    request.session.pop("administrador_ultima_actividad", None)
     auth_logout(request)
     return redirect("login")
 
@@ -445,6 +462,20 @@ def crear_usuario_view(request):
                     activa=datos["activo"],
                     correo_verificado=False,
                 )
+
+            registrar_bitacora(
+                request,
+                "crear_usuario",
+                "Usuario",
+                usuario.pk,
+                anterior={},
+                nuevo={
+                    "username": usuario.username,
+                    "correo": datos["correo"],
+                    "rol": datos["rol"].name,
+                    "activo": datos["activo"],
+                },
+            )
 
             messages.success(
                 request,
@@ -557,6 +588,8 @@ def editar_usuario_view(request, pk):
                 with transaction.atomic():
                     correo_anterior = cuenta.correo if cuenta else usuario.email
                     correo_cambio = datos["correo"] != correo_anterior.strip().lower()
+                    rol_anterior = rol_actual.name if rol_actual else ""
+                    estado_anterior = datos_iniciales["activo"]
 
                     usuario.first_name = datos["nombre"]
                     usuario.last_name = datos["apellidos"]
@@ -593,6 +626,25 @@ def editar_usuario_view(request, pk):
                         usuario=usuario,
                         defaults=defaults,
                     )
+
+                registrar_bitacora(
+                    request,
+                    "editar_usuario",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={
+                        "correo": correo_anterior,
+                        "rol": rol_anterior,
+                        "activo": estado_anterior,
+                    },
+                    nuevo={
+                        "nombre": datos["nombre"],
+                        "apellidos": datos["apellidos"],
+                        "correo": datos["correo"],
+                        "rol": datos["rol"].name,
+                        "activo": datos["activo"],
+                    },
+                )
 
                 messages.success(
                     request,
@@ -632,6 +684,13 @@ def cambiar_estado_usuario_view(request, pk):
         get_user_model().objects.select_related("cuenta").prefetch_related("groups"),
         pk=pk,
     )
+
+    if request.POST.get("confirmacion") != "si":
+        messages.error(
+            request,
+            "¿Está seguro de que desea cambiar el estado del usuario?",
+        )
+        return redirect("gestion_roles")
 
     if request.user.pk == usuario.pk:
         messages.error(
@@ -683,6 +742,14 @@ def cambiar_estado_usuario_view(request, pk):
 
     nombre = usuario.get_full_name() or usuario.username
     if nuevo_estado:
+        registrar_bitacora(
+            request,
+            "activar_usuario",
+            "Usuario",
+            usuario.pk,
+            anterior={"activo": False},
+            nuevo={"activo": True},
+        )
         messages.success(
             request,
             f"El usuario {nombre} ha sido activado correctamente.",
@@ -692,6 +759,14 @@ def cambiar_estado_usuario_view(request, pk):
             datos_sesion = sesion.get_decoded()
             if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
                 sesion.delete()
+        registrar_bitacora(
+            request,
+            "desactivar_usuario",
+            "Usuario",
+            usuario.pk,
+            anterior={"activo": True},
+            nuevo={"activo": False},
+        )
         messages.success(
             request,
             f"El usuario {nombre} ha sido desactivado correctamente.",
@@ -707,12 +782,25 @@ def restablecer_password_usuario_view(request, pk):
     form = SetPasswordForm(usuario, request.POST or None)
 
     if request.method == "POST":
-        if form.is_valid():
+        clave_actual = request.POST.get("clave_actual", "")
+        clave_valida = request.user.check_password(clave_actual)
+        if not clave_valida:
+            form.add_error(None, "Debe ingresar su clave actual correctamente.")
+
+        if clave_valida and form.is_valid():
             form.save()
             for sesion in Session.objects.all():
                 datos_sesion = sesion.get_decoded()
                 if str(datos_sesion.get("_auth_user_id")) == str(usuario.pk):
                     sesion.delete()
+            registrar_bitacora(
+                request,
+                "restablecer_contrasena",
+                "Usuario",
+                usuario.pk,
+                anterior={"contrasena": "No expuesta"},
+                nuevo={"contrasena": "Restablecida"},
+            )
             messages.success(
                 request,
                 "La contraseña del usuario se restableció correctamente.",
@@ -811,7 +899,25 @@ def matriz_permisos_view(request, pk):
                     if f"{permiso.content_type.app_label}.{permiso.codename}" in codigos_permitidos:
                         seleccionados.add(permiso)
 
+            permisos_anterior = sorted(
+                permiso.codename
+                for permiso in rol.grupo.permissions.all()
+            )
             rol.grupo.permissions.set(seleccionados)
+            registrar_bitacora(
+                request,
+                "actualizar_permisos_rol",
+                "Rol",
+                rol.pk,
+                anterior={
+                    "codigo": rol.codigo,
+                    "permisos": permisos_anterior,
+                },
+                nuevo={
+                    "codigo": rol.codigo,
+                    "permisos": sorted(p.codename for p in seleccionados),
+                },
+            )
             messages.success(
                 request,
                 f"Los permisos del rol {rol.nombre} se actualizaron y aplicaron "
@@ -827,6 +933,260 @@ def matriz_permisos_view(request, pk):
             "modulos": modulos.items(),
             "permisos_asignados": permisos_asignados,
             "codigos_protegidos": set(_codigos_protegidos_admin()),
+        },
+    )
+
+
+@administrador_required
+@require_http_methods(["GET"])
+def bitacora_view(request):
+    registros = (
+        Bitacora.objects
+        .select_related("ejecutor")
+        .order_by("-fecha")
+    )
+    accion = request.GET.get("accion", "").strip()
+    entidad = request.GET.get("entidad", "").strip()
+    if accion:
+        registros = registros.filter(accion__icontains=accion)
+    if entidad:
+        registros = registros.filter(entidad__icontains=entidad)
+
+    page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "cuentas/bitacora.html",
+        {
+            "page_obj": page_obj,
+            "registros": page_obj.object_list,
+            "accion": accion,
+            "entidad": entidad,
+        },
+    )
+
+
+@administrador_required
+def grupos_view(request):
+    grupos = (
+        GrupoOrganizacional.objects
+        .select_related("grupo_django")
+        .prefetch_related("grupo_django__user_set")
+        .order_by("nombre")
+    )
+    return render(
+        request,
+        "cuentas/grupos.html",
+        {"grupos": grupos},
+    )
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def editar_grupo_view(request, pk):
+    grupo = get_object_or_404(
+        GrupoOrganizacional.objects.select_related("grupo_django"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        form = EditarGrupoOrganizacionalForm(request.POST, instance=grupo)
+        if form.is_valid():
+            anterior = {
+                "nombre": grupo.nombre,
+                "activo": grupo.activo,
+                "cupo_maximo": grupo.cupo_maximo,
+                "minimo_administradores": grupo.minimo_administradores,
+            }
+            form.save()
+            registrar_bitacora(
+                request,
+                "editar_grupo",
+                "Grupo organizacional",
+                grupo.pk,
+                anterior=anterior,
+                nuevo={
+                    "nombre": grupo.nombre,
+                    "activo": grupo.activo,
+                    "cupo_maximo": grupo.cupo_maximo,
+                    "minimo_administradores": grupo.minimo_administradores,
+                },
+            )
+            messages.success(
+                request,
+                "El grupo organizacional se actualizó correctamente.",
+            )
+            return redirect("grupos")
+        messages.error(
+            request,
+            "Revisa los datos del formulario antes de guardar.",
+        )
+    else:
+        form = EditarGrupoOrganizacionalForm(instance=grupo)
+
+    return render(
+        request,
+        "cuentas/editar_grupo.html",
+        {
+            "form": form,
+            "grupo": grupo,
+            "usuarios_activos": grupo.cantidad_usuarios_activos(),
+        },
+    )
+
+
+@administrador_required
+@require_http_methods(["GET", "POST"])
+def miembros_grupo_view(request, pk):
+    grupo = get_object_or_404(
+        GrupoOrganizacional.objects.select_related("grupo_django"),
+        pk=pk,
+    )
+    usuarios = (
+        get_user_model().objects
+        .select_related("cuenta")
+        .prefetch_related("groups")
+        .order_by("-date_joined")
+    )
+
+    if request.method == "POST":
+        seleccionados_ids = request.POST.getlist("usuarios")
+        candidatos = usuarios.filter(pk__in=seleccionados_ids)
+        seleccionados = set()
+        for usuario in candidatos:
+            try:
+                cuenta_activa = usuario.cuenta.activa
+            except Cuenta.DoesNotExist:
+                cuenta_activa = usuario.is_active
+            if usuario.is_active and cuenta_activa:
+                seleccionados.add(usuario)
+            else:
+                messages.error(
+                    request,
+                    "No puede asignar una cuenta inactiva a un grupo.",
+                )
+                return redirect("miembros_grupo", pk=grupo.pk)
+        actuales = set(
+            grupo.grupo_django.user_set.filter(is_active=True)
+        )
+
+        agregar = seleccionados - actuales
+        quitar = actuales - seleccionados
+
+        cantidad_resultante = (
+            len(seleccionados)
+            if seleccionados
+            else 0
+        )
+        if (
+            grupo.cupo_maximo is not None
+            and cantidad_resultante > grupo.cupo_maximo
+        ):
+            messages.error(
+                request,
+                f"El grupo excede su cupo máximo de {grupo.cupo_maximo} usuarios.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
+        if not grupo.activo and agregar:
+            messages.error(
+                request,
+                "No puede asignar usuarios a un grupo inactivo.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
+        for usuario in agregar:
+            if not usuario.is_active:
+                try:
+                    usuario_activo = usuario.cuenta.activa
+                except Cuenta.DoesNotExist:
+                    usuario_activo = False
+                if not usuario_activo:
+                    messages.error(
+                        request,
+                        "No puede asignar una cuenta inactiva a un grupo.",
+                    )
+                    return redirect("miembros_grupo", pk=grupo.pk)
+
+        for usuario in quitar:
+            if usuario.pk == request.user.pk and grupo.codigo == "GRP-01":
+                messages.error(
+                    request,
+                    "Operación no permitida: No puede removerse del grupo "
+                    "Administración TI y Seguridad.",
+                )
+                return redirect("miembros_grupo", pk=grupo.pk)
+            if _usuario_admin_activo(usuario):
+                administradores_activos = sum(
+                    1
+                    for candidato in (
+                        get_user_model().objects
+                        .filter(is_active=True)
+                        .select_related("cuenta")
+                        .prefetch_related("groups")
+                    )
+                    if _usuario_admin_activo(candidato)
+                )
+                if administradores_activos <= 1:
+                    messages.error(
+                        request,
+                        "Acción bloqueada: El sistema debe contar con al menos "
+                        "un Administrador activo.",
+                    )
+                    return redirect("miembros_grupo", pk=grupo.pk)
+
+        with transaction.atomic():
+            for usuario in agregar:
+                usuario.groups.add(grupo.grupo_django)
+                usuario.is_staff = (
+                    usuario.is_staff or grupo.grupo_django.name == "ADMIN_SYS"
+                )
+                usuario.save(update_fields=("is_staff",))
+                registrar_bitacora(
+                    request,
+                    "asignar_grupo",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={"grupo": "Sin asignar o grupo previo"},
+                    nuevo={
+                        "grupo": grupo.codigo,
+                        "rol": grupo.grupo_django.name,
+                    },
+                )
+
+            for usuario in quitar:
+                usuario.groups.remove(grupo.grupo_django)
+                if grupo.grupo_django.name == "ADMIN_SYS":
+                    usuario.is_staff = False
+                    usuario.save(update_fields=("is_staff",))
+                registrar_bitacora(
+                    request,
+                    "desvincular_grupo",
+                    "Usuario",
+                    usuario.pk,
+                    anterior={
+                        "grupo": grupo.codigo,
+                        "rol": grupo.grupo_django.name,
+                    },
+                    nuevo={"grupo": "Desvinculado"},
+                )
+
+        messages.success(
+            request,
+            "La asignación de miembros del grupo se actualizó correctamente.",
+        )
+        return redirect("miembros_grupo", pk=grupo.pk)
+
+    miembros = set(
+        grupo.grupo_django.user_set.filter(is_active=True)
+    )
+    return render(
+        request,
+        "cuentas/miembros_grupo.html",
+        {
+            "grupo": grupo,
+            "usuarios": usuarios,
+            "miembros": miembros,
+            "usuarios_activos": grupo.cantidad_usuarios_activos(),
         },
     )
 

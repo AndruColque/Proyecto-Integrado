@@ -1,0 +1,70 @@
+{% extends "inventario/base.html" %}
+
+{% block title %}Bitácora de auditoría · Riza tus Rizos{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Bitácora de auditoría</h1>
+    <p class="muted">Registro inmutable de cambios realizados sobre usuarios y roles.</p>
+
+    <form method="get" class="twocol" style="margin-top:18px;">
+        <div>
+            <label for="accion">Acción</label>
+            <input id="accion" type="text" name="accion" value="{{ accion }}">
+        </div>
+        <div>
+            <label for="entidad">Entidad</label>
+            <input id="entidad" type="text" name="entidad" value="{{ entidad }}">
+        </div>
+        <div>
+            <button type="submit" class="btn-primary">Buscar</button>
+            <a href="{% url 'bitacora' %}" class="btn-secondary">Limpiar</a>
+        </div>
+    </form>
+</section>
+
+<section class="card" style="margin-top:18px;">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Ejecutor</th>
+                    <th>Acción</th>
+                    <th>Entidad</th>
+                    <th>Valor anterior</th>
+                    <th>Valor nuevo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for registro in registros %}
+                <tr>
+                    <td>{{ registro.fecha|date:"d/m/Y H:i:s" }}</td>
+                    <td>{{ registro.ejecutor|default:"-" }}</td>
+                    <td>{{ registro.accion }}</td>
+                    <td>{{ registro.entidad }} {{ registro.entidad_id }}</td>
+                    <td>{{ registro.valor_anterior|default:"-" }}</td>
+                    <td>{{ registro.valor_nuevo|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6">No existen registros en la bitácora.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div style="display:flex; justify-content:center; gap:8px; margin-top:18px;">
+        {% if page_obj.has_previous %}
+        <a class="btn-secondary" href="?page={{ page_obj.previous_page_number }}&accion={{ accion|urlencode }}&entidad={{ entidad|urlencode }}">Anterior</a>
+        {% endif %}
+        <span class="btn-secondary">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+        <a class="btn-secondary" href="?page={{ page_obj.next_page_number }}&accion={{ accion|urlencode }}&entidad={{ entidad|urlencode }}">Siguiente</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
