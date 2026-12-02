@@ -123,6 +123,12 @@ body[data-theme="warm"] .mobile-menu-btn:hover {
     color: #FFFFFF;
 }
 
+body[data-theme="warm"] #logout-form .btn-secondary {
+    background: #30261D;
+    color: #fffaf0;
+    border: 1px solid #F5B335;
+}
+
 body[data-theme="emerald"] aside,
 body[data-theme="emerald"] .profile {
     background: var(--sidebar);
