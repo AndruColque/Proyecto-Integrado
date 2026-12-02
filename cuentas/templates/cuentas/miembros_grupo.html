@@ -10,11 +10,18 @@
         Usuarios activos: <strong>{{ usuarios_activos }}</strong>
         · Cupo: <strong>{{ grupo.cupo_maximo|default:"Sin límite" }}</strong>
     </p>
+    {% if rol_administrador_protegido %}
+    <div class="alert-msg" style="margin-top:16px;">
+        La asignación del rol Administrador es fija y no se puede modificar desde grupos.
+    </div>
+    {% endif %}
 </section>
 
 <section class="card" style="margin-top:18px;">
+    {% if not rol_administrador_protegido %}
     <form method="post">
         {% csrf_token %}
+    {% endif %}
         <div class="table-wrap">
             <table>
                 <thead>
@@ -35,9 +42,9 @@
                         </td>
                         <td>
                             {% if usuario in miembros %}
-                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}" checked>
+                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}" checked {% if rol_administrador_protegido %}disabled{% endif %}>
                             {% else %}
-                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}">
+                                <input type="checkbox" name="usuarios" value="{{ usuario.pk }}" {% if rol_administrador_protegido %}disabled{% endif %}>
                             {% endif %}
                         </td>
                     </tr>
@@ -51,9 +58,14 @@
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
-            <a href="{% url 'grupos' %}" class="btn-secondary">Cancelar</a>
-            <button type="submit" class="btn-primary">Guardar miembros</button>
+            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Gestión de usuarios</a>
+            {% if not rol_administrador_protegido %}
+                <a href="{% url 'grupos' %}" class="btn-secondary">Cancelar</a>
+                <button type="submit" class="btn-primary">Guardar miembros</button>
+            {% endif %}
         </div>
+    {% if not rol_administrador_protegido %}
     </form>
+    {% endif %}
 </section>
 {% endblock %}

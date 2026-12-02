@@ -1,0 +1,133 @@
+<section class="card gestion-user-list-card">
+    <div class="gestion-list-heading">
+        <div>
+            <h2>Listado de usuarios</h2>
+            <p class="muted">{{ page_obj.paginator.count }} usuario{{ page_obj.paginator.count|pluralize }} en este listado · Cuentas y permisos de acceso</p>
+        </div>
+        <form method="get" class="gestion-search-form">
+            <div class="gestion-search-fields">
+                <div>
+                    <label for="q">Buscar usuarios</label>
+                    <input
+                        id="q"
+                        type="text"
+                        name="q"
+                        value="{{ consulta }}"
+                        placeholder="Buscar por nombre, correo o rol..."
+                    >
+                </div>
+                <div>
+                    <label for="estado">Estado</label>
+                    <select id="estado" name="estado">
+                        <option value="">Todos</option>
+                        <option value="activo" {% if estado == "activo" %}selected{% endif %}>Activos</option>
+                        <option value="inactivo" {% if estado == "inactivo" %}selected{% endif %}>Inactivos</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="grupo">Rol</label>
+                    <select id="grupo" name="grupo">
+                        <option value="">Todos</option>
+                        {% for grupo in grupos %}
+                        <option value="{{ grupo.pk }}" {% if grupo_id == grupo.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ grupo.rol_sistema.nombre }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if resaltado_id %}
+                <input type="hidden" name="actualizado" value="{{ resaltado_id }}">
+                {% endif %}
+            </div>
+            <div class="gestion-search-actions">
+                <button type="submit" class="btn-primary">Buscar</button>
+                <a href="{% url 'gestion_roles' %}" class="btn-secondary">Limpiar</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-wrap">
+        <table class="gestion-user-table">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Correo</th>
+                    <th>Rol</th>
+                    <th>Estado</th>
+                    <th>Fecha registro</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in usuarios %}
+                <tr class="{% if fila.resaltado %}gestion-user-updated{% endif %}">
+                    <td>
+                        <span class="gestion-user-name">{{ fila.usuario.get_full_name|default:fila.usuario.username }}</span>
+                        {% if fila.usuario.pk == request.user.pk %}
+                        <span class="gestion-you-badge">Tú</span>
+                        {% endif %}
+                        {% if fila.resaltado %}
+                            {% if fila.creado %}
+                            <span class="gestion-updated-badge">Creado</span>
+                            {% else %}
+                            <span class="gestion-updated-badge">Actualizado</span>
+                            {% endif %}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ fila.correo|default:"-" }}
+                        {% if fila.correo_verificado %}
+                        <span class="gestion-verified-badge">Verificado</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ fila.rol }}</td>
+                    <td>
+                        <span class="gestion-status-badge {% if fila.activo %}is-active{% else %}is-inactive{% endif %}">
+                            {% if fila.activo %}Activo{% else %}Inactivo{% endif %}
+                        </span>
+                    </td>
+                    <td>{{ fila.usuario.date_joined|date:"d/m/Y" }}</td>
+                    <td>
+                        <div class="gestion-row-actions">
+                            <a class="gestion-row-action-link" href="{% url 'editar_usuario' fila.usuario.pk %}">Editar</a>
+                            {% if fila.usuario.pk != request.user.pk %}
+                            <form
+                                method="post"
+                                action="{% url 'cambiar_estado_usuario' fila.usuario.pk %}"
+                                onsubmit="return confirm('¿Está seguro de que desea {% if fila.activo %}desactivar{% else %}activar{% endif %} a {{ fila.usuario.get_full_name|default:fila.usuario.username }}?');"
+                            >
+                                {% csrf_token %}
+                                <input type="hidden" name="confirmacion" value="si">
+                                <button
+                                    type="submit"
+                                    class="gestion-link-button {% if fila.activo %}is-deactivate{% else %}is-activate{% endif %}"
+                                >
+                                    {% if fila.activo %}Desactivar{% else %}Activar{% endif %}
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6">No se encontraron usuarios.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="gestion-list-footer">
+        <span>
+            Mostrando {{ primer_resultado }}–{{ ultimo_resultado }} de {{ page_obj.paginator.count }} usuarios
+        </span>
+        <div class="gestion-pagination">
+            {% if page_obj.has_previous %}
+            <a class="btn-secondary" href="?page={{ page_obj.previous_page_number }}&q={{ consulta|urlencode }}&estado={{ estado }}&grupo={{ grupo_id }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+            <a class="btn-secondary" href="?page={{ page_obj.next_page_number }}&q={{ consulta|urlencode }}&estado={{ estado }}&grupo={{ grupo_id }}">Siguiente</a>
+            {% endif %}
+        </div>
+    </div>
+</section>

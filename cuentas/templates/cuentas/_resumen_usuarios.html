@@ -1,0 +1,30 @@
+<section class="card gestion-summary-card">
+    <div class="gestion-card-heading">
+        <h2>Resumen</h2>
+        <p class="muted">Cuentas registradas en el sistema</p>
+    </div>
+
+    <div class="gestion-summary-stats">
+        <div class="gestion-stat">
+            <span>Total de usuarios</span>
+            <strong>{{ total_usuarios }}</strong>
+        </div>
+        <div class="gestion-stat">
+            <span>Activos</span>
+            <strong class="gestion-stat-active">{{ usuarios_activos }}</strong>
+        </div>
+        <div class="gestion-stat">
+            <span>Inactivos</span>
+            <strong class="gestion-stat-inactive">{{ usuarios_inactivos }}</strong>
+        </div>
+    </div>
+
+    <h3>Usuarios por rol fijo</h3>
+    <ul class="gestion-role-counts">
+        {% for rol in roles_resumen %}
+        <li><span>{{ rol.nombre }}</span><strong>{{ rol.total }}</strong></li>
+        {% empty %}
+        <li class="muted">No hay roles base disponibles.</li>
+        {% endfor %}
+    </ul>
+</section>

@@ -3,172 +3,19 @@
 {% block title %}Gestión de usuarios · Riza tus Rizos{% endblock %}
 
 {% block content %}
-<section class="card">
-    <div style="display:flex; justify-content:space-between; gap:12px; align-items:center;">
-        <div>
-            <h1 style="margin-top:0;">Gestión de usuarios</h1>
-            <p class="muted">
-                {{ total_usuarios }} usuario{{ total_usuarios|pluralize }} registrado{{ total_usuarios|pluralize }}.
-            </p>
-        </div>
-        <a href="{% url 'crear_usuario' %}" class="btn-primary">+ Nuevo Usuario</a>
+<section class="gestion-page-heading">
+    <div>
+        <p class="gestion-eyebrow">Riza tus Rizos · Gestión interna</p>
+        <h1>Gestión de usuarios</h1>
+        <p class="muted">Administra cuentas y asigna los roles fijos del sistema.</p>
     </div>
-
-    <form method="get" class="twocol" style="margin-top:18px;">
-        <div>
-            <label for="q">Buscar</label>
-            <input
-                id="q"
-                type="text"
-                name="q"
-                value="{{ consulta }}"
-                placeholder="Nombre, correo o usuario"
-            >
-        </div>
-        <div>
-            <label for="estado">Estado</label>
-            <select id="estado" name="estado">
-                <option value="">Todos</option>
-                <option value="activo" {% if estado == "activo" %}selected{% endif %}>Activo</option>
-                <option value="inactivo" {% if estado == "inactivo" %}selected{% endif %}>Inactivo</option>
-            </select>
-        </div>
-        <div>
-            <label for="grupo">Grupo o rol</label>
-            <select id="grupo" name="grupo">
-                <option value="">Todos</option>
-                {% for grupo in grupos %}
-                <option value="{{ grupo.pk }}" {% if grupo_id == grupo.pk|stringformat:"s" %}selected{% endif %}>
-                    {{ grupo.name }}
-                </option>
-                {% endfor %}
-            </select>
-        </div>
-        <div style="display:flex; gap:8px; align-items:flex-end;">
-            <button type="submit" class="btn-primary">Buscar</button>
-            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Limpiar</a>
-        </div>
-    </form>
-</section>
-
-{% if roles_sistema %}
-<section class="card" style="margin-top:18px;">
-    <h2>Roles del sistema</h2>
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Rol</th>
-                    <th>Código</th>
-                    <th>Usuarios activos</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for rol in roles_sistema %}
-                <tr>
-                    <td>{{ rol.nombre }}</td>
-                    <td>{{ rol.codigo }}</td>
-                    <td>{{ rol.grupo.user_set.count }}</td>
-                    <td>
-                        <a href="{% url 'matriz_permisos' rol.pk %}" class="btn-secondary">
-                            Configurar permisos
-                        </a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div class="gestion-heading-actions">
+        <a href="{% url 'bitacora' %}" class="btn-secondary">Ver bitácora</a>
+        <a href="{% url 'grupos' %}" class="btn-secondary">Gestión de grupos</a>
+        <a href="{% url 'crear_usuario' %}" class="btn-primary">+ Nuevo usuario</a>
     </div>
 </section>
-{% endif %}
 
-<section class="card" style="margin-top:18px;">
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Nombre</th>
-                    <th>Correo</th>
-                    <th>Rol efectivo</th>
-                    <th>Estado</th>
-                    <th>Fecha de registro</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for usuario in usuarios %}
-                <tr>
-                    <td>
-                        {% if usuario.get_full_name %}
-                            {{ usuario.get_full_name }}
-                        {% else %}
-                            {{ usuario.username }}
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if usuario.cuenta %}
-                            {{ usuario.cuenta.correo }}
-                        {% else %}
-                            {{ usuario.email }}
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% for grupo in usuario.groups.all %}
-                            {{ grupo.name }}{% if not forloop.last %}, {% endif %}
-                        {% empty %}
-                            Sin rol
-                        {% endfor %}
-                    </td>
-                    <td>
-                        {% if usuario.is_active and usuario.cuenta.activa %}
-                            Activo
-                        {% else %}
-                            Inactivo
-                        {% endif %}
-                    </td>
-                    <td>{{ usuario.date_joined|date:"d/m/Y" }}</td>
-                    <td>
-                        <a href="{% url 'editar_usuario' usuario.pk %}" class="btn-secondary">
-                            Editar
-                        </a>
-                        {% if usuario.pk != request.user.pk %}
-                        <form
-                            method="post"
-                            action="{% url 'cambiar_estado_usuario' usuario.pk %}"
-                            style="display:inline;"
-                            onsubmit="return confirm('¿Está seguro de que desea {% if usuario.is_active and usuario.cuenta.activa %}desactivar{% else %}activar{% endif %} al usuario {{ usuario.get_full_name|default:usuario.username }}?');"
-                        >
-                            {% csrf_token %}
-                            <input type="hidden" name="confirmacion" value="si">
-                            {% if usuario.is_active and usuario.cuenta.activa %}
-                                <button type="submit" class="btn-secondary">Desactivar</button>
-                            {% else %}
-                                <button type="submit" class="btn-primary">Activar</button>
-                            {% endif %}
-                        </form>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6">No se encontraron usuarios.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    {% if page_obj.paginator.num_pages > 1 %}
-    <div style="display:flex; justify-content:center; gap:8px; margin-top:18px;">
-        {% if page_obj.has_previous %}
-        <a class="btn-secondary" href="?page={{ page_obj.previous_page_number }}&q={{ consulta|urlencode }}&estado={{ estado }}&grupo={{ grupo_id }}">Anterior</a>
-        {% endif %}
-        <span class="btn-secondary">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
-        {% if page_obj.has_next %}
-        <a class="btn-secondary" href="?page={{ page_obj.next_page_number }}&q={{ consulta|urlencode }}&estado={{ estado }}&grupo={{ grupo_id }}">Siguiente</a>
-        {% endif %}
-    </div>
-    {% endif %}
-</section>
+{% include "cuentas/_resumen_usuarios.html" %}
+{% include "cuentas/_listado_usuarios.html" %}
 {% endblock %}

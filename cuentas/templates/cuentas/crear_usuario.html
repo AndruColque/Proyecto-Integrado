@@ -3,57 +3,83 @@
 {% block title %}Crear usuario · Riza tus Rizos{% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>Crear Usuario</h1>
-    <p class="muted">Administra cuentas y roles fijos del sistema.</p>
-
-    <div class="alert-msg" style="margin-top:16px;">
-        Solo Administrador: el acceso a esta sección está reservado al Administrador del sistema.
+<section class="gestion-page-heading">
+    <div>
+        <p class="gestion-eyebrow">Riza tus Rizos · Gestión interna</p>
+        <h1>Crear usuario</h1>
+        <p class="muted">Administra cuentas y asigna uno de los roles fijos del sistema.</p>
+    </div>
+    <div class="gestion-heading-actions">
+        <a href="{% url 'bitacora' %}" class="btn-secondary">Ver bitácora</a>
+        <a href="{% url 'grupos' %}" class="btn-secondary">Gestión de grupos</a>
     </div>
 </section>
 
-<section class="card" style="margin-top:18px;">
-    <h2>Nuevo Usuario</h2>
-    <p class="muted">Completa los datos para crear una nueva cuenta.</p>
+<div class="gestion-form-grid">
+    <section class="card gestion-user-form-card">
+        <div class="gestion-card-heading">
+            <h2>Nuevo usuario</h2>
+            <p class="muted">Completa los datos para crear una nueva cuenta.</p>
+        </div>
 
-    <form method="post" novalidate>
-        {% csrf_token %}
+        <div class="gestion-admin-note">
+            <strong>Solo Administrador</strong>
+            <span>El acceso a esta sección está reservado al Administrador del sistema.</span>
+        </div>
 
-        {% if form.non_field_errors %}
-            <div class="alert-msg alert-error">
-                {{ form.non_field_errors }}
-            </div>
-        {% endif %}
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+            <div class="alert-msg alert-error">{{ form.non_field_errors }}</div>
+            {% endif %}
 
-        <div class="twocol">
-            {% for field in form %}
-                {% if field.name != "activo" %}
-                <p>
-                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {{ field }}
-                    {% if field.errors %}
+            <div class="gestion-fields-grid">
+                {% for field in form %}
+                    {% if field.name == "nombre" or field.name == "apellidos" or field.name == "correo" or field.name == "username" or field.name == "rol" %}
+                    <div class="gestion-field {% if field.name == 'correo' %}gestion-field-full{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.name == "correo" %}
+                        <small class="muted">Se enviará un correo de verificación al guardar el usuario.</small>
+                        {% elif field.name == "rol" %}
+                        <small class="muted">Los roles son fijos. El rol Administrador no se puede asignar desde aquí.</small>
+                        {% endif %}
                         {% for error in field.errors %}
-                            <span class="alert-msg alert-error" style="display:block; margin-top:6px;">
-                                {{ error }}
-                            </span>
+                        <span class="gestion-field-error">{{ error }}</span>
                         {% endfor %}
+                    </div>
                     {% endif %}
-                </p>
-                {% endif %}
-            {% endfor %}
-        </div>
+                {% endfor %}
+            </div>
 
-        <p>
-            {{ form.activo }}
-            <label for="{{ form.activo.id_for_label }}" style="display:inline;">
-                {{ form.activo.label }}
+            <label class="gestion-checkbox-row">
+                {{ form.activo }}
+                <span>
+                    <strong>Usuario activo</strong>
+                    <small class="muted">Puede iniciar sesión en el sistema.</small>
+                </span>
             </label>
-        </p>
 
-        <div style="display:flex; justify-content:flex-end; gap:8px;">
-            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
-            <button type="submit" class="btn-primary">Guardar Usuario</button>
-        </div>
-    </form>
-</section>
+            <div class="gestion-form-actions">
+                <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
+                <button type="submit" class="btn-primary" data-saving-label="Guardando usuario...">Guardar usuario</button>
+            </div>
+        </form>
+    </section>
+
+    {% include "cuentas/_resumen_usuarios.html" %}
+</div>
+
+{% include "cuentas/_listado_usuarios.html" %}
+<script>
+    document.querySelectorAll(".gestion-user-form-card form").forEach((form) => {
+        form.addEventListener("submit", () => {
+            const button = form.querySelector('button[type="submit"]');
+            if (button) {
+                button.disabled = true;
+                button.textContent = button.dataset.savingLabel;
+            }
+        });
+    });
+</script>
 {% endblock %}
