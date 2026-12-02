@@ -614,6 +614,42 @@ th {
     flex-wrap: wrap;
 }
 
+.gestion-groups-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 18px;
+}
+
+.permission-module-selector {
+    max-width: 520px;
+    margin-bottom: 18px;
+}
+
+.permission-module-selector label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.permission-module-selector select {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+}
+
+.permission-module[hidden] {
+    display: none;
+}
+
+.permission-module h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.permission-module > p {
+    margin: 4px 0 12px;
+}
+
 .gestion-form-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

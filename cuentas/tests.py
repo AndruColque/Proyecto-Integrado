@@ -582,6 +582,8 @@ class RolSistemaTests(TestCase):
         self.assertContains(response, "Inventario")
         self.assertContains(response, "Productos")
         self.assertContains(response, "Agregar productos")
+        self.assertContains(response, 'id="permission-module-select"')
+        self.assertContains(response, 'data-permission-module="')
         self.assertNotContains(response, permiso_producto.name)
 
     def test_permisos_del_rol_administrador_son_solo_lectura(self):
