@@ -424,6 +424,8 @@ def _aplicar_filtros_movimiento(queryset, filtros):
         queryset = queryset.filter(producto_id=filtros["producto"].pk)
     if filtros["lote"]:
         queryset = queryset.filter(lote_id=filtros["lote"].pk)
+    if filtros["categoria"]:
+        queryset = queryset.filter(producto__categoria=filtros["categoria"])
 
     termino = filtros["buscar"].strip()
     if termino:
@@ -432,6 +434,8 @@ def _aplicar_filtros_movimiento(queryset, filtros):
             | Q(producto__codigo__icontains=termino)
             | Q(lote__identificador__icontains=termino)
             | Q(responsable__username__icontains=termino)
+            | Q(observaciones__icontains=termino)
+            | Q(producto__categoria__nombre__icontains=termino)
         )
     return queryset
 
@@ -443,8 +447,10 @@ def _proyectar_movimientos(queryset, tipo):
             movimiento_id=F("pk"),
             tipo=Value(tipo, output_field=CharField()),
             producto_texto=F("producto__nombre"),
+            categoria_texto=F("producto__categoria__nombre"),
             lote_texto=F("lote__identificador"),
             responsable_texto=F("responsable__username"),
+            observaciones_texto=F("observaciones"),
         )
         .values(
             "movimiento_id",
@@ -452,8 +458,10 @@ def _proyectar_movimientos(queryset, tipo):
             "fecha",
             "cantidad",
             "producto_texto",
+            "categoria_texto",
             "lote_texto",
             "responsable_texto",
+            "observaciones_texto",
         )
     )
 
@@ -512,14 +520,21 @@ def exportar_historial_movimientos_view(request):
         return HttpResponseBadRequest("Los filtros enviados no son válidos.")
 
     movimientos = _consultar_movimientos(filtro_form.cleaned_data)
-    writer = csv.writer(_Echo())
+    writer = csv.writer(
+        _Echo(),
+        delimiter=";",
+        lineterminator="\r\n",
+        quoting=csv.QUOTE_MINIMAL,
+    )
     encabezado = (
         "Tipo de movimiento",
         "Fecha/Hora",
         "Cantidad",
         "Producto",
+        "Categoría",
         "Lote",
         "Usuario Responsable",
+        "Observaciones",
     )
 
     def generar_csv():
@@ -532,8 +547,10 @@ def exportar_historial_movimientos_view(request):
                     timezone.localtime(movimiento["fecha"]).isoformat(),
                     movimiento["cantidad"],
                     movimiento["producto_texto"],
+                    movimiento["categoria_texto"] or "-",
                     movimiento["lote_texto"] or "-",
                     movimiento["responsable_texto"],
+                    movimiento["observaciones_texto"] or "-",
                 )
             )
 

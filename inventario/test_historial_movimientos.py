@@ -55,6 +55,7 @@ class HistorialMovimientosTests(TestCase):
             lote=self.lote,
             cantidad=1,
             responsable=self.administrador,
+            observaciones="Venta en mostrador",
         )
         ahora = timezone.now()
         Entrada.objects.filter(pk=entrada.pk).update(fecha=ahora - timedelta(days=1))
@@ -66,6 +67,8 @@ class HistorialMovimientosTests(TestCase):
         movimientos = list(response.context["page_obj"].object_list)
         self.assertEqual([movimiento["tipo"] for movimiento in movimientos], ["Salida", "Entrada"])
         self.assertEqual(movimientos[0]["responsable_texto"], self.administrador.username)
+        self.assertEqual(movimientos[0]["categoria_texto"], "Cuidado")
+        self.assertEqual(movimientos[0]["observaciones_texto"], "Venta en mostrador")
 
     def test_filtros_paginacion_y_exportacion_csv(self):
         for cantidad in range(26):
@@ -85,6 +88,7 @@ class HistorialMovimientosTests(TestCase):
         filtros = {
             "tipo": "salida",
             "producto": str(self.producto.pk),
+            "categoria": str(self.producto.categoria.pk),
             "lote": str(self.lote.pk),
             "fecha_desde": timezone.localdate().isoformat(),
             "fecha_hasta": timezone.localdate().isoformat(),
@@ -101,9 +105,15 @@ class HistorialMovimientosTests(TestCase):
         self.assertEqual(len(pagina_dos.context["page_obj"]), 2)
 
         exportacion = self.client.get(reverse("exportar_historial_movimientos"), filtros)
-        contenido = b"".join(exportacion.streaming_content).decode("utf-8-sig")
+        contenido_bytes = b"".join(exportacion.streaming_content)
+        contenido = contenido_bytes.decode("utf-8-sig")
         self.assertEqual(exportacion.status_code, 200)
+        self.assertTrue(contenido_bytes.startswith(b"\xef\xbb\xbf"))
+        self.assertIn("Tipo de movimiento;Fecha/Hora", contenido)
+        self.assertIn("\r\n", contenido)
         self.assertIn("Usuario Responsable", contenido)
+        self.assertIn("Categoría", contenido)
+        self.assertIn("Observaciones", contenido)
         self.assertIn("Salida", contenido)
         self.assertNotIn("Entrada", contenido)
 

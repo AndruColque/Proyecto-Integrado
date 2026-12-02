@@ -1,5 +1,5 @@
 from django import forms
-from .models import Lote, Producto, Salida
+from .models import Categoria, Lote, Producto, Salida
 
 class LotesForm(forms.ModelForm):
     class Meta:
@@ -144,6 +144,13 @@ class MovimientoHistorialForm(forms.Form):
         queryset=Producto.objects.order_by("nombre"),
         empty_label="Todos los productos",
         label="Producto",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    categoria = forms.ModelChoiceField(
+        required=False,
+        queryset=Categoria.objects.order_by("nombre"),
+        empty_label="Todas las categorías",
+        label="Categoría",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     lote = LoteChoiceField(

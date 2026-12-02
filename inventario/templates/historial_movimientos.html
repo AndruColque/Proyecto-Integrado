@@ -35,6 +35,10 @@
                     {{ filtro_form.producto }}
                 </div>
                 <div>
+                    <label for="{{ filtro_form.categoria.id_for_label }}">{{ filtro_form.categoria.label }}</label>
+                    {{ filtro_form.categoria }}
+                </div>
+                <div>
                     <label for="{{ filtro_form.lote.id_for_label }}">{{ filtro_form.lote.label }}</label>
                     {{ filtro_form.lote }}
                 </div>
@@ -64,8 +68,10 @@
                         <th>Fecha/Hora</th>
                         <th>Cantidad</th>
                         <th>Producto</th>
+                        <th>Categoría</th>
                         <th>Lote</th>
                         <th>Usuario Responsable</th>
+                        <th>Observaciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -75,11 +81,13 @@
                             <td>{{ movimiento.fecha|date:"d/m/Y H:i:s" }}</td>
                             <td>{% if movimiento.tipo == "Entrada" %}+{% else %}-{% endif %}{{ movimiento.cantidad }}</td>
                             <td>{{ movimiento.producto_texto }}</td>
+                            <td>{{ movimiento.categoria_texto|default:"-" }}</td>
                             <td>{{ movimiento.lote_texto|default:"-" }}</td>
                             <td>{{ movimiento.responsable_texto }}</td>
+                            <td>{{ movimiento.observaciones_texto|default:"-" }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="6" class="muted">No hay movimientos que coincidan con los filtros.</td></tr>
+                        <tr><td colspan="8" class="muted">No hay movimientos que coincidan con los filtros.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
