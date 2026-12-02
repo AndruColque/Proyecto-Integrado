@@ -15,6 +15,7 @@ from django.core.validators import EmailValidator
 from django.db import connection, transaction
 from django.db.models import Q
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.contrib.sessions.models import Session
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -27,10 +28,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (
+    CrearGrupoOrganizacionalForm,
     CrearUsuarioForm,
     EditarGrupoOrganizacionalForm,
     EditarUsuarioForm,
     LoginForm,
+    usuarios_del_rol,
 )
 from .models import (
     Bitacora,
@@ -709,6 +712,26 @@ def editar_usuario_view(request, pk):
                     )
 
                     if not tiene_rol_administrador:
+                        if rol_actual and rol_nuevo != rol_anterior:
+                            grupos_anteriores = list(
+                                GrupoOrganizacional.objects.filter(
+                                    rol__grupo=rol_actual,
+                                    usuarios=usuario,
+                                )
+                            )
+                            for grupo_organizacional in grupos_anteriores:
+                                grupo_organizacional.usuarios.remove(usuario)
+                                registrar_bitacora(
+                                    request,
+                                    "desvincular_grupo",
+                                    "Usuario",
+                                    usuario.pk,
+                                    anterior={
+                                        "grupo": grupo_organizacional.codigo,
+                                        "rol": rol_anterior,
+                                    },
+                                    nuevo={"grupo": "Desvinculado"},
+                                )
                         roles_base = (
                             "GESTOR_OP",
                             "OPERADOR",
@@ -1066,6 +1089,7 @@ def matriz_permisos_view(request, pk):
 ACCIONES_BITACORA = (
     ("crear_usuario", "Crear usuario"),
     ("editar_usuario", "Editar usuario"),
+    ("crear_grupo", "Crear grupo"),
     ("activar_usuario", "Activar usuario"),
     ("desactivar_usuario", "Desactivar usuario"),
     ("restablecer_contrasena", "Restablecer contraseña"),
@@ -1304,11 +1328,89 @@ def bitacora_view(request):
 
 
 @administrador_required
+@require_http_methods(["GET", "POST"])
+def crear_grupo_view(request):
+    if request.method == "POST":
+        form = CrearGrupoOrganizacionalForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                RolSistema.objects.select_for_update().first()
+                codigos = list(
+                    GrupoOrganizacional.objects.select_for_update()
+                    .values_list("codigo", flat=True)
+                )
+                numeros = [
+                    int(codigo[4:])
+                    for codigo in codigos
+                    if codigo.startswith("GRP-") and codigo[4:].isdigit()
+                ]
+                codigo = f"GRP-{max(numeros, default=0) + 1:02d}"
+                grupo = form.save(commit=False)
+                grupo.codigo = codigo
+                grupo.save()
+                grupo.usuarios.set(form.cleaned_data["usuarios"])
+
+            registrar_bitacora(
+                request,
+                "crear_grupo",
+                "Grupo organizacional",
+                grupo.pk,
+                nuevo={
+                    "codigo": grupo.codigo,
+                    "nombre": grupo.nombre,
+                    "rol": grupo.rol.codigo,
+                    "usuarios": sorted(
+                        usuario.username
+                        for usuario in form.cleaned_data["usuarios"]
+                    ),
+                    "cupo_maximo": grupo.cupo_maximo,
+                    "minimo_administradores": grupo.minimo_administradores,
+                    "activo": grupo.activo,
+                },
+            )
+            messages.success(
+                request,
+                f"El grupo {grupo.nombre} se creó correctamente.",
+            )
+            return redirect("grupos")
+        messages.error(request, "Revisa los datos del formulario.")
+    else:
+        form = CrearGrupoOrganizacionalForm()
+
+    return render(
+        request,
+        "cuentas/crear_grupo.html",
+        {"form": form},
+    )
+
+
+@administrador_required
+@require_http_methods(["GET"])
+def usuarios_por_rol_grupo_view(request, pk):
+    rol = get_object_or_404(RolSistema, pk=pk, activo=True)
+    usuarios = usuarios_del_rol(rol)
+    return JsonResponse(
+        {
+            "usuarios": [
+                {
+                    "id": usuario.pk,
+                    "nombre": (
+                        usuario.get_full_name() or usuario.username
+                    ),
+                    "username": usuario.username,
+                }
+                for usuario in usuarios
+            ]
+        }
+    )
+
+
+@administrador_required
 def grupos_view(request):
     grupos = (
         GrupoOrganizacional.objects
-        .select_related("grupo_django")
-        .prefetch_related("grupo_django__user_set")
+        .select_related("rol")
+        .prefetch_related("usuarios")
         .order_by("nombre")
     )
     return render(
@@ -1322,7 +1424,7 @@ def grupos_view(request):
 @require_http_methods(["GET", "POST"])
 def editar_grupo_view(request, pk):
     grupo = get_object_or_404(
-        GrupoOrganizacional.objects.select_related("grupo_django"),
+        GrupoOrganizacional.objects.select_related("rol"),
         pk=pk,
     )
 
@@ -1376,26 +1478,33 @@ def editar_grupo_view(request, pk):
 @require_http_methods(["GET", "POST"])
 def miembros_grupo_view(request, pk):
     grupo = get_object_or_404(
-        GrupoOrganizacional.objects.select_related("grupo_django"),
+        GrupoOrganizacional.objects.select_related("rol__grupo"),
         pk=pk,
     )
+    Usuario = get_user_model()
+    usuarios_por_rol = usuarios_del_rol(grupo.rol, solo_activos=False)
     usuarios = (
-        get_user_model().objects
+        Usuario.objects.filter(
+            Q(pk__in=usuarios_por_rol.values("pk"))
+            | Q(grupos_organizacionales=grupo)
+        )
         .select_related("cuenta")
         .prefetch_related("groups")
+        .distinct()
         .order_by("-date_joined")
     )
 
     if request.method == "POST":
-        if grupo.grupo_django.name == "ADMIN_SYS":
+        seleccionados_ids = set(request.POST.getlist("usuarios"))
+        elegibles = usuarios_del_rol(grupo.rol)
+        candidatos = elegibles.filter(pk__in=seleccionados_ids)
+        if {str(usuario.pk) for usuario in candidatos} != seleccionados_ids:
             messages.error(
                 request,
-                "La asignación del rol Administrador está protegida y no se puede modificar.",
+                "Solo puede asignar usuarios activos que tengan el rol "
+                "vinculado al grupo.",
             )
             return redirect("miembros_grupo", pk=grupo.pk)
-
-        seleccionados_ids = request.POST.getlist("usuarios")
-        candidatos = usuarios.filter(pk__in=seleccionados_ids)
         seleccionados = set()
         for usuario in candidatos:
             try:
@@ -1410,18 +1519,12 @@ def miembros_grupo_view(request, pk):
                     "No puede asignar una cuenta inactiva a un grupo.",
                 )
                 return redirect("miembros_grupo", pk=grupo.pk)
-        actuales = set(
-            grupo.grupo_django.user_set.filter(is_active=True)
-        )
+        actuales = set(grupo.usuarios.all())
 
         agregar = seleccionados - actuales
         quitar = actuales - seleccionados
 
-        cantidad_resultante = (
-            len(seleccionados)
-            if seleccionados
-            else 0
-        )
+        cantidad_resultante = len(seleccionados)
         if (
             grupo.cupo_maximo is not None
             and cantidad_resultante > grupo.cupo_maximo
@@ -1429,6 +1532,20 @@ def miembros_grupo_view(request, pk):
             messages.error(
                 request,
                 f"El grupo excede su cupo máximo de {grupo.cupo_maximo} usuarios.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
+        administradores_seleccionados = sum(
+            1
+            for usuario in seleccionados
+            if usuario.is_superuser
+            or usuario.groups.filter(name="ADMIN_SYS").exists()
+        )
+        if administradores_seleccionados < grupo.minimo_administradores:
+            messages.error(
+                request,
+                "La cantidad mínima de usuarios administrativos del grupo "
+                "no se puede reducir.",
             )
             return redirect("miembros_grupo", pk=grupo.pk)
 
@@ -1452,40 +1569,9 @@ def miembros_grupo_view(request, pk):
                     )
                     return redirect("miembros_grupo", pk=grupo.pk)
 
-        for usuario in quitar:
-            if usuario.pk == request.user.pk and grupo.codigo == "GRP-01":
-                messages.error(
-                    request,
-                    "Operación no permitida: No puede removerse del grupo "
-                    "Administración TI y Seguridad.",
-                )
-                return redirect("miembros_grupo", pk=grupo.pk)
-            if _usuario_admin_activo(usuario):
-                administradores_activos = sum(
-                    1
-                    for candidato in (
-                        get_user_model().objects
-                        .filter(is_active=True)
-                        .select_related("cuenta")
-                        .prefetch_related("groups")
-                    )
-                    if _usuario_admin_activo(candidato)
-                )
-                if administradores_activos <= 1:
-                    messages.error(
-                        request,
-                        "Acción bloqueada: El sistema debe contar con al menos "
-                        "un Administrador activo.",
-                    )
-                    return redirect("miembros_grupo", pk=grupo.pk)
-
         with transaction.atomic():
             for usuario in agregar:
-                usuario.groups.add(grupo.grupo_django)
-                usuario.is_staff = (
-                    usuario.is_staff or grupo.grupo_django.name == "ADMIN_SYS"
-                )
-                usuario.save(update_fields=("is_staff",))
+                grupo.usuarios.add(usuario)
                 registrar_bitacora(
                     request,
                     "asignar_grupo",
@@ -1494,15 +1580,12 @@ def miembros_grupo_view(request, pk):
                     anterior={"grupo": "Sin asignar o grupo previo"},
                     nuevo={
                         "grupo": grupo.codigo,
-                        "rol": grupo.grupo_django.name,
+                        "rol": grupo.rol.codigo,
                     },
                 )
 
             for usuario in quitar:
-                usuario.groups.remove(grupo.grupo_django)
-                if grupo.grupo_django.name == "ADMIN_SYS":
-                    usuario.is_staff = False
-                    usuario.save(update_fields=("is_staff",))
+                grupo.usuarios.remove(usuario)
                 registrar_bitacora(
                     request,
                     "desvincular_grupo",
@@ -1510,7 +1593,7 @@ def miembros_grupo_view(request, pk):
                     usuario.pk,
                     anterior={
                         "grupo": grupo.codigo,
-                        "rol": grupo.grupo_django.name,
+                        "rol": grupo.rol.codigo,
                     },
                     nuevo={"grupo": "Desvinculado"},
                 )
@@ -1521,9 +1604,7 @@ def miembros_grupo_view(request, pk):
         )
         return redirect("miembros_grupo", pk=grupo.pk)
 
-    miembros = set(
-        grupo.grupo_django.user_set.filter(is_active=True)
-    )
+    miembros = set(grupo.usuarios.all())
     return render(
         request,
         "cuentas/miembros_grupo.html",
@@ -1533,7 +1614,7 @@ def miembros_grupo_view(request, pk):
             "miembros": miembros,
             "usuarios_activos": grupo.cantidad_usuarios_activos(),
             "rol_administrador_protegido": (
-                grupo.grupo_django.name == "ADMIN_SYS"
+                grupo.rol.codigo == "ADMIN_SYS"
             ),
         },
     )

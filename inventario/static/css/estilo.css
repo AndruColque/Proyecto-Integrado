@@ -480,7 +480,7 @@ th {
 
 .gestion-form-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 18px;
     margin-bottom: 18px;
@@ -495,10 +495,11 @@ th {
 }
 
 .gestion-edit-grid {
-    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .gestion-user-form-card,
+.gestion-group-form-card,
 .gestion-summary-card,
 .gestion-shortcuts-card,
 .gestion-user-list-card {
@@ -565,6 +566,98 @@ th {
     font-size: 13px;
 }
 
+.group-members-card {
+    padding: 24px;
+}
+
+.group-edit-card {
+    max-width: 1000px;
+}
+
+.group-edit-form textarea {
+    min-height: 100px;
+}
+
+.group-members-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+}
+
+.group-members-header h1 {
+    margin: 0 0 4px;
+}
+
+.group-members-header p {
+    margin: 0;
+}
+
+.group-members-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 18px 0;
+}
+
+.group-members-stat {
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-alt);
+}
+
+.group-members-stat span {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.group-members-stat strong {
+    display: block;
+    margin-top: 5px;
+    color: var(--green);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.group-members-notice {
+    margin: 0 0 18px;
+}
+
+.group-members-list-heading {
+    padding-top: 18px;
+    margin-bottom: 8px;
+    border-top: 1px solid var(--line);
+}
+
+.group-members-list-heading h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+}
+
+.group-members-list-heading p {
+    margin: 0;
+    font-size: 12px;
+}
+
+.group-members-table td {
+    vertical-align: middle;
+}
+
+.group-members-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 16px;
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+}
+
 .gestion-admin-note,
 .gestion-warning-note {
     display: flex;
@@ -580,6 +673,9 @@ th {
 }
 
 .gestion-admin-note strong {
+    display: block;
+    margin: 0;
+    font-size: 14px;
     white-space: nowrap;
 }
 
@@ -758,6 +854,14 @@ th {
     white-space: nowrap;
 }
 
+.gestion-email-state .gestion-verified-badge,
+.gestion-email-state .gestion-pending-badge {
+    display: inline-block;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.3;
+}
+
 .gestion-verified-badge,
 .gestion-status-badge.is-active,
 .gestion-you-badge {
@@ -789,6 +893,14 @@ th {
 
 .gestion-password-action:hover {
     border-color: var(--green);
+}
+
+.gestion-password-action strong {
+    display: block;
+    margin: 0 0 4px;
+    color: var(--green);
+    font-size: 15px;
+    line-height: 1.35;
 }
 
 .gestion-form-errors {
@@ -941,9 +1053,33 @@ th {
         align-items: flex-start;
         flex-direction: column;
     }
+
+    .group-members-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 }
 
 @media (max-width: 600px) {
+    .group-members-card {
+        padding: 16px;
+    }
+
+    .group-edit-card {
+        max-width: none;
+    }
+
+    .group-members-summary {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .group-members-actions,
+    .group-members-actions .btn-primary,
+    .group-members-actions .btn-secondary {
+        width: 100%;
+    }
+
     .bitacora-filters {
         grid-template-columns: 1fr;
     }
@@ -976,6 +1112,7 @@ th {
     }
 
     .gestion-user-form-card,
+    .gestion-group-form-card,
     .gestion-summary-card,
     .gestion-shortcuts-card,
     .gestion-user-list-card {
