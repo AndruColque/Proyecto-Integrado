@@ -1,0 +1,46 @@
+from django.contrib.auth import logout
+from django.contrib import messages
+from django.utils import timezone
+
+from .roles import es_administrador
+
+
+class InactividadAdministrativaMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.user.is_authenticated and es_administrador(request.user):
+            ahora = timezone.now()
+            ultima_actividad = request.session.get("administrador_ultima_actividad")
+
+            if ultima_actividad:
+                try:
+                    ultima_actividad = timezone.datetime.fromisoformat(
+                        ultima_actividad
+                    )
+                    if timezone.is_naive(ultima_actividad):
+                        ultima_actividad = timezone.make_aware(
+                            ultima_actividad,
+                            timezone.get_current_timezone(),
+                        )
+                except (TypeError, ValueError):
+                    ultima_actividad = None
+
+            if (
+                ultima_actividad is not None
+                and (ahora - ultima_actividad).total_seconds() >= 15 * 60
+            ):
+                logout(request)
+                messages.warning(
+                    request,
+                    "Su sesión administrativa expiró por inactividad.",
+                )
+
+            if request.user.is_authenticated:
+                request.session["administrador_ultima_actividad"] = (
+                    ahora.isoformat()
+                )
+
+        response = self.get_response(request)
+        return response

@@ -192,3 +192,46 @@ class EditarUsuarioForm(forms.Form):
                 "El correo electrónico ingresado ya se encuentra registrado en el sistema."
             )
         return correo
+
+
+class EditarGrupoOrganizacionalForm(forms.ModelForm):
+    class Meta:
+        from cuentas.models import GrupoOrganizacional
+
+        model = GrupoOrganizacional
+        fields = (
+            "nombre",
+            "descripcion",
+            "activo",
+            "cupo_maximo",
+            "minimo_administradores",
+        )
+        labels = {
+            "nombre": "Nombre del grupo",
+            "descripcion": "Descripción",
+            "activo": "Grupo activo",
+            "cupo_maximo": "Cupo máximo",
+            "minimo_administradores": "Usuarios administrativos mínimos",
+        }
+        widgets = {
+            "descripcion": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def clean_cupo_maximo(self):
+        cupo = self.cleaned_data["cupo_maximo"]
+        if cupo is not None and cupo < 1:
+            raise ValidationError("El cupo máximo debe ser al menos 1.")
+        return cupo
+
+    def clean(self):
+        cleaned = super().clean()
+        activo = cleaned.get("activo")
+        cupo = cleaned.get("cupo_maximo")
+        if activo and cupo is not None:
+            usuarios_activos = self.instance.cantidad_usuarios_activos()
+            if usuarios_activos > cupo:
+                raise ValidationError(
+                    "El cupo máximo no puede ser menor que la cantidad "
+                    "actual de usuarios activos."
+                )
+        return cleaned

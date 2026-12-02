@@ -3,11 +3,15 @@ from .views import (
     cambiar_estado_usuario_view,
     crear_usuario_view,
     editar_usuario_view,
+    editar_grupo_view,
+    grupos_view,
+    miembros_grupo_view,
     restablecer_password_usuario_view,
     gestion_roles_view,
     login_view,
     logout_view,
     matriz_permisos_view,
+    bitacora_view,
     verify_email_view,
 )
 
@@ -43,6 +47,26 @@ urlpatterns = [
         'administracion/roles/<int:pk>/permisos/',
         matriz_permisos_view,
         name='matriz_permisos',
+    ),
+    path(
+        'administracion/bitacora/',
+        bitacora_view,
+        name='bitacora',
+    ),
+    path(
+        'administracion/grupos/',
+        grupos_view,
+        name='grupos',
+    ),
+    path(
+        'administracion/grupos/<int:pk>/editar/',
+        editar_grupo_view,
+        name='editar_grupo',
+    ),
+    path(
+        'administracion/grupos/<int:pk>/miembros/',
+        miembros_grupo_view,
+        name='miembros_grupo',
     ),
     path(
         'verify-email/<uidb64>/<token>/',

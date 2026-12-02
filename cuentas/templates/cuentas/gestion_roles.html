@@ -140,6 +140,7 @@
                             onsubmit="return confirm('¿Está seguro de que desea {% if usuario.is_active and usuario.cuenta.activa %}desactivar{% else %}activar{% endif %} al usuario {{ usuario.get_full_name|default:usuario.username }}?');"
                         >
                             {% csrf_token %}
+                            <input type="hidden" name="confirmacion" value="si">
                             {% if usuario.is_active and usuario.cuenta.activa %}
                                 <button type="submit" class="btn-secondary">Desactivar</button>
                             {% else %}
