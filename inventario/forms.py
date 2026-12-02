@@ -1,5 +1,6 @@
 from django import forms
-from .models import Lote, Producto, Salida
+from .models import Entrada, Lote, Producto, Salida
+import uuid
 from datetime import date
 
 FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
@@ -82,10 +83,53 @@ class ProductoForm(forms.ModelForm):
         return codigo
 
 
+class EntradaForm(forms.ModelForm):
+    submission_key = forms.UUIDField(
+        widget=forms.HiddenInput,
+        initial=uuid.uuid4,
+    )
+    motivo = forms.ChoiceField(
+        choices=[("", "Selecciona un motivo..."), *Entrada.Motivo.choices],
+        widget=forms.Select(attrs={"class": "form-select", "id": "id_motivo_entrada"}),
+    )
+
+    class Meta:
+        model = Entrada
+        fields = ["producto", "lote", "cantidad", "motivo"]
+        widgets = {
+            "producto": forms.Select(attrs={"class": "form-select", "id": "id_producto"}),
+            "lote": forms.Select(attrs={"class": "form-select", "id": "id_lote"}),
+            "cantidad": forms.NumberInput(
+                attrs={"class": "form-control", "id": "id_cantidad", "min": 1}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["producto"].queryset = Producto.objects.filter(
+            esta_activo=True
+        ).order_by("nombre")
+        self.fields["lote"].queryset = Lote.objects.select_related("producto").order_by(
+            "producto__nombre", "identificador"
+        )
+        self.fields["producto"].required = True
+        self.fields["lote"].required = True
+        self.fields["cantidad"].required = True
+
+
 class SalidaForm(forms.ModelForm):
+    submission_key = forms.UUIDField(
+        widget=forms.HiddenInput,
+        initial=uuid.uuid4,
+    )
+    motivo = forms.ChoiceField(
+        choices=[("", "Selecciona un motivo..."), *Salida.Motivo.choices],
+        widget=forms.Select(attrs={"class": "form-select", "id": "id_motivo_salida"}),
+    )
+
     class Meta:
         model = Salida
-        fields = ['producto', 'lote', 'cantidad', 'observaciones']
+        fields = ["producto", "lote", "cantidad", "motivo", "observaciones"]
         widgets = {
             'producto': forms.Select(attrs={'class': 'form-select', 'id': 'id_producto'}),
             'lote': forms.Select(attrs={'class': 'form-select', 'id': 'id_lote'}),
