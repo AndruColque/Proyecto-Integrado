@@ -10,6 +10,7 @@ from datetime import date
 UMBRAL_STOCK_BAJO = 10
 FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
 FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
+MAX_EXISTENCIAS_LOTE = 999999
 
 
 def _incluir_en_update_fields(kwargs, *campos):
@@ -157,6 +158,10 @@ class Lote(models.Model):
                         f"y {FECHA_VENCIMIENTO_MAX.strftime('%d/%m/%Y')}."
                     )
                 })
+        if self.existencias is not None and self.existencias > MAX_EXISTENCIAS_LOTE:
+            raise ValidationError({
+                "existencias": f"Las existencias del lote no pueden superar las {MAX_EXISTENCIAS_LOTE} unidades."
+            })
 
 
 def _sincronizar_stock_producto(producto_id):

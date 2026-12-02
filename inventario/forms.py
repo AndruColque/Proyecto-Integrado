@@ -4,6 +4,7 @@ from datetime import date
 
 FECHA_VENCIMIENTO_MIN = date(1901, 1, 1)
 FECHA_VENCIMIENTO_MAX = date(2099, 12, 31)
+MAX_EXISTENCIAS_LOTE = 999999
 
 class LotesForm(forms.ModelForm):
     class Meta:
@@ -24,11 +25,17 @@ class LotesForm(forms.ModelForm):
         self.fields['ubicacion'].required = True
         self.fields['identificador'].required = True
         self.fields['existencias'].required = True
+        self.fields['existencias'].widget.attrs.update({
+            'min': 0,
+            'max': MAX_EXISTENCIAS_LOTE,
+        })
         self.fields['fecha_vencimiento'].required = False
         self.fields['fecha_vencimiento'].widget.attrs.update({
             'min': FECHA_VENCIMIENTO_MIN.isoformat(),
             'max': FECHA_VENCIMIENTO_MAX.isoformat(),
         })
+
+    
 
     def clean_fecha_vencimiento(self):
         fecha = self.cleaned_data.get('fecha_vencimiento')
@@ -56,6 +63,14 @@ class LotesForm(forms.ModelForm):
             raise forms.ValidationError("Ya existe un lote registrado con este identificador.")
 
         return identificador
+
+    def clean_existencias(self):
+        existencias = self.cleaned_data.get('existencias')
+        if existencias is not None and existencias > MAX_EXISTENCIAS_LOTE:
+            raise forms.ValidationError(
+                f"Ingresa una cantidad de existencias menor o igual a {MAX_EXISTENCIAS_LOTE}."
+            )
+        return existencias
 
 class ProductoForm(forms.ModelForm):
     class Meta:
