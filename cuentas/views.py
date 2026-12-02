@@ -383,19 +383,26 @@ def logout_view(request):
     return redirect("login")
 
 
-@administrador_required
-def gestion_roles_view(request):
-    consulta = request.GET.get("q", "").strip()
-    estado = request.GET.get("estado", "").strip()
-    grupo_id = request.GET.get("grupo", "").strip()
-
-    usuarios = (
-        get_user_model().objects
+def _contexto_panel_gestion_usuarios(request):
+    etiquetas_roles = {
+        "ADMIN_SYS": "Administrador",
+        "GESTOR_OP": "Gestor Operativo",
+        "OPERADOR": "Operador",
+        "AUDITOR": "Auditor",
+        "CONSULTA": "Consulta",
+    }
+    User = get_user_model()
+    todos_usuarios = (
+        User.objects
         .select_related("cuenta")
         .prefetch_related("groups")
         .order_by("-date_joined")
     )
+    consulta = request.GET.get("q", "").strip()
+    estado = request.GET.get("estado", "").strip()
+    grupo_id = request.GET.get("grupo", "").strip()
 
+    usuarios = todos_usuarios
     if consulta:
         usuarios = usuarios.filter(
             Q(first_name__icontains=consulta)
@@ -404,34 +411,105 @@ def gestion_roles_view(request):
             | Q(email__icontains=consulta)
             | Q(cuenta__correo__icontains=consulta)
         )
-
     if estado == "activo":
-        usuarios = usuarios.filter(is_active=True, cuenta__activa=True)
+        usuarios = usuarios.filter(is_active=True).filter(
+            Q(cuenta__activa=True) | Q(cuenta__isnull=True)
+        )
     elif estado == "inactivo":
-        usuarios = usuarios.filter(Q(is_active=False) | Q(cuenta__activa=False))
-
+        usuarios = usuarios.filter(
+            Q(is_active=False) | Q(cuenta__activa=False)
+        )
     if grupo_id:
         usuarios = usuarios.filter(groups__pk=grupo_id).distinct()
 
     page_obj = Paginator(usuarios, 20).get_page(request.GET.get("page"))
-    roles = Group.objects.all().prefetch_related("permissions", "user_set").order_by("name")
-    roles_sistema = RolSistema.objects.select_related("grupo").order_by("nombre")
-    grupos = Group.objects.all().order_by("name")
+    roles = list(
+        RolSistema.objects.select_related("grupo").order_by("grupo__name")
+    )
+    nombres_roles = {rol.grupo_id: rol.nombre for rol in roles}
+    etiquetas_roles_grupo = {
+        rol.grupo_id: etiquetas_roles.get(rol.codigo, rol.nombre)
+        for rol in roles
+    }
+    roles_resumen = []
+    for rol in roles:
+        filtro_usuarios = Q(groups=rol.grupo)
+        if rol.codigo == "ADMIN_SYS":
+            filtro_usuarios |= Q(is_superuser=True)
+        roles_resumen.append(
+            {
+                "nombre": etiquetas_roles.get(rol.codigo, rol.nombre),
+                "total": User.objects.filter(filtro_usuarios).distinct().count(),
+            }
+        )
 
+    usuarios_lista = []
+    actualizado_id = request.GET.get("actualizado")
+    creado_id = request.GET.get("creado")
+    resaltado_id = actualizado_id or creado_id
+    for usuario in page_obj.object_list:
+        grupos_usuario = list(usuario.groups.all())
+        rol = next(
+            (
+                etiquetas_roles_grupo[grupo.pk]
+                for grupo in grupos_usuario
+                if grupo.pk in nombres_roles
+            ),
+            "Administrador" if usuario.is_superuser else "Sin rol",
+        )
+        cuenta = getattr(usuario, "cuenta", None)
+        activo = usuario.is_active and (
+            cuenta.activa if cuenta is not None else True
+        )
+        usuarios_lista.append(
+            {
+                "usuario": usuario,
+                "correo": cuenta.correo if cuenta is not None else usuario.email,
+                "rol": rol,
+                "activo": activo,
+                "correo_verificado": (
+                    cuenta.correo_verificado if cuenta is not None else False
+                ),
+                "resaltado": str(usuario.pk) == str(resaltado_id),
+                "creado": str(usuario.pk) == str(creado_id),
+            }
+        )
+
+    total_usuarios = todos_usuarios.count()
+    usuarios_activos = todos_usuarios.filter(
+        is_active=True,
+    ).filter(
+        Q(cuenta__activa=True) | Q(cuenta__isnull=True)
+    ).count()
+    return {
+        "roles_sistema": roles,
+        "roles_resumen": roles_resumen,
+        "grupos": Group.objects.filter(
+            rol_sistema__isnull=False
+        ).order_by("name"),
+        "page_obj": page_obj,
+        "usuarios": usuarios_lista,
+        "consulta": consulta,
+        "estado": estado,
+        "grupo_id": grupo_id,
+        "total_usuarios": total_usuarios,
+        "usuarios_activos": usuarios_activos,
+        "usuarios_inactivos": total_usuarios - usuarios_activos,
+        "primer_resultado": (
+            page_obj.start_index() if page_obj.object_list else 0
+        ),
+        "ultimo_resultado": page_obj.end_index(),
+        "resaltado_id": resaltado_id,
+    }
+
+
+@administrador_required
+def gestion_roles_view(request):
+    contexto = _contexto_panel_gestion_usuarios(request)
     return render(
         request,
         "cuentas/gestion_roles.html",
-        {
-            "roles": roles,
-            "roles_sistema": roles_sistema,
-            "grupos": grupos,
-            "page_obj": page_obj,
-            "usuarios": page_obj.object_list,
-            "consulta": consulta,
-            "estado": estado,
-            "grupo_id": grupo_id,
-            "total_usuarios": usuarios.count(),
-        },
+        contexto,
     )
 
 
@@ -451,9 +529,8 @@ def crear_usuario_view(request):
                     is_active=datos["activo"],
                 )
                 usuario.set_unusable_password()
-                usuario.is_staff = datos["rol"].name == "ADMIN_SYS"
                 usuario.save(
-                    update_fields=("password", "is_staff", "is_active")
+                    update_fields=("password", "is_active")
                 )
                 usuario.groups.add(datos["rol"])
                 Cuenta.objects.create(
@@ -482,21 +559,21 @@ def crear_usuario_view(request):
                 "Usuario creado exitosamente. "
                 "La verificación por correo quedará pendiente hasta activar el dominio.",
             )
-            return redirect("gestion_roles")
+            return redirect(f"{reverse('gestion_roles')}?creado={usuario.pk}")
         messages.error(
             request,
             "Revisa los datos del formulario antes de guardar.",
         )
+
     else:
         form = CrearUsuarioForm()
 
+    contexto = _contexto_panel_gestion_usuarios(request)
+    contexto["form"] = form
     return render(
         request,
         "cuentas/crear_usuario.html",
-        {
-            "form": form,
-            "total_usuarios": get_user_model().objects.count(),
-        },
+        contexto,
     )
 
 
@@ -545,21 +622,40 @@ def editar_usuario_view(request, pk):
     }
 
     if request.method == "POST":
-        form = EditarUsuarioForm(request.POST, usuario=usuario)
+        form = EditarUsuarioForm(
+            request.POST,
+            initial=datos_iniciales,
+            usuario=usuario,
+        )
         if form.is_valid():
             datos = form.cleaned_data
 
             es_propio_usuario = request.user.pk == usuario.pk
-            sera_administrador = datos["rol"].name == "ADMIN_SYS"
+            tiene_rol_administrador = es_administrador(usuario)
+            rol_enviado = request.POST.get("rol", "")
+            rol_esperado = str(rol_actual.pk) if rol_actual else ""
+            if tiene_rol_administrador and rol_enviado != rol_esperado:
+                form.add_error(
+                    "rol",
+                    "El rol Administrador es fijo y no se puede modificar.",
+                )
+
+            sera_administrador = (
+                tiene_rol_administrador
+                or datos["rol"] is not None
+                and datos["rol"].name == "ADMIN_SYS"
+            )
             estaba_administrador = _usuario_admin_activo(usuario)
 
-            if es_propio_usuario and (not datos["activo"] or not sera_administrador):
+            if not form.errors and es_propio_usuario and (
+                not datos["activo"] or not sera_administrador
+            ):
                 form.add_error(
                     None,
                     "Operación no permitida: No puede desactivar ni modificar "
                     "el rol de su propia cuenta de Administrador.",
                 )
-            elif estaba_administrador and not datos["activo"]:
+            elif not form.errors and estaba_administrador and not datos["activo"]:
                 administradores_activos = sum(
                     1
                     for candidato in get_user_model().objects.filter(is_active=True).select_related("cuenta").prefetch_related("groups")
@@ -571,7 +667,7 @@ def editar_usuario_view(request, pk):
                         "Acción bloqueada: El sistema debe contar con al menos "
                         "un Administrador activo.",
                     )
-            elif estaba_administrador and not sera_administrador:
+            elif not form.errors and estaba_administrador and not sera_administrador:
                 administradores_activos = sum(
                     1
                     for candidato in get_user_model().objects.filter(is_active=True).select_related("cuenta").prefetch_related("groups")
@@ -589,13 +685,19 @@ def editar_usuario_view(request, pk):
                     correo_anterior = cuenta.correo if cuenta else usuario.email
                     correo_cambio = datos["correo"] != correo_anterior.strip().lower()
                     rol_anterior = rol_actual.name if rol_actual else ""
+                    rol_nuevo = (
+                        datos["rol"].name
+                        if datos["rol"] is not None
+                        else rol_anterior
+                    )
                     estado_anterior = datos_iniciales["activo"]
 
                     usuario.first_name = datos["nombre"]
                     usuario.last_name = datos["apellidos"]
                     usuario.email = datos["correo"]
                     usuario.is_active = datos["activo"]
-                    usuario.is_staff = sera_administrador
+                    if not tiene_rol_administrador:
+                        usuario.is_staff = sera_administrador
                     usuario.save(
                         update_fields=(
                             "first_name",
@@ -606,15 +708,19 @@ def editar_usuario_view(request, pk):
                         )
                     )
 
-                    roles_base = (
-                        "ADMIN_SYS",
-                        "GESTOR_OP",
-                        "OPERADOR",
-                        "AUDITOR",
-                        "CONSULTA",
-                    )
-                    usuario.groups.remove(*usuario.groups.filter(name__in=roles_base))
-                    usuario.groups.add(datos["rol"])
+                    if not tiene_rol_administrador:
+                        roles_base = (
+                            "GESTOR_OP",
+                            "OPERADOR",
+                            "AUDITOR",
+                            "CONSULTA",
+                        )
+                        usuario.groups.remove(
+                            *usuario.groups.filter(
+                                name__in=("ADMIN_SYS",) + roles_base
+                            )
+                        )
+                        usuario.groups.add(datos["rol"])
 
                     defaults = {
                         "correo": datos["correo"],
@@ -641,7 +747,7 @@ def editar_usuario_view(request, pk):
                         "nombre": datos["nombre"],
                         "apellidos": datos["apellidos"],
                         "correo": datos["correo"],
-                        "rol": datos["rol"].name,
+                        "rol": rol_nuevo,
                         "activo": datos["activo"],
                     },
                 )
@@ -650,7 +756,9 @@ def editar_usuario_view(request, pk):
                     request,
                     "Los datos y permisos del usuario se actualizaron correctamente.",
                 )
-                return redirect("gestion_roles")
+                return redirect(
+                    f"{reverse('gestion_roles')}?actualizado={usuario.pk}"
+                )
         messages.error(
             request,
             "Revisa los datos del formulario antes de guardar.",
@@ -661,19 +769,25 @@ def editar_usuario_view(request, pk):
             usuario=usuario,
         )
 
-    return render(
-        request,
-        "cuentas/editar_usuario.html",
+    contexto = _contexto_panel_gestion_usuarios(request)
+    contexto.update(
         {
             "form": form,
             "usuario": usuario,
             "rol_actual": rol_actual,
             "cuenta": cuenta,
+            "correo_original": datos_iniciales["correo"],
             "es_propio_administrador": (
                 request.user.pk == usuario.pk
                 and _usuario_admin_activo(usuario)
             ),
-        },
+            "rol_protegido": es_administrador(usuario),
+        }
+    )
+    return render(
+        request,
+        "cuentas/editar_usuario.html",
+        contexto,
     )
 
 
@@ -822,22 +936,24 @@ def restablecer_password_usuario_view(request, pk):
 
 
 PERMISOS_APLICABLES_APPS = ("auth", "cuentas", "inventario")
-PERMISOS_PROTEGIDOS_ADMIN = (
-    ("auth", "user", "view"),
-    ("auth", "user", "add"),
-    ("auth", "user", "change"),
-    ("auth", "group", "view"),
-    ("auth", "group", "add"),
-    ("auth", "group", "change"),
-    ("cuentas", "rolsistema", "view"),
+MODELOS_PERMISOS_ADMIN = (
+    ("auth", "user"),
+    ("auth", "group"),
+    ("auth", "permission"),
+    ("cuentas", "rolsistema"),
 )
 
 
-def _codigos_protegidos_admin():
-    return [
-        f"{app}.{action}_{modelo}"
-        for app, modelo, action in PERMISOS_PROTEGIDOS_ADMIN
-    ]
+def _ids_permisos_admin():
+    ids = set()
+    for app_label, modelo in MODELOS_PERMISOS_ADMIN:
+        ids.update(
+            Permission.objects.filter(
+                content_type__app_label=app_label,
+                content_type__model=modelo,
+            ).values_list("pk", flat=True)
+        )
+    return ids
 
 
 def _agregar_dependencias_visualizacion(permisos):
@@ -858,7 +974,7 @@ def _agregar_dependencias_visualizacion(permisos):
 @require_http_methods(["GET", "POST"])
 def matriz_permisos_view(request, pk):
     rol = get_object_or_404(RolSistema.objects.select_related("grupo"), pk=pk)
-    permisos = (
+    todos_los_permisos = (
         Permission.objects
         .filter(content_type__app_label__in=PERMISOS_APLICABLES_APPS)
         .select_related("content_type")
@@ -867,6 +983,13 @@ def matriz_permisos_view(request, pk):
             "content_type__model",
             "codename",
         )
+    )
+    permisos_admin_ids = _ids_permisos_admin()
+    es_rol_administrador = rol.codigo == "ADMIN_SYS"
+    permisos = (
+        todos_los_permisos
+        if es_rol_administrador
+        else todos_los_permisos.exclude(pk__in=permisos_admin_ids)
     )
 
     modulos = {}
@@ -878,10 +1001,19 @@ def matriz_permisos_view(request, pk):
         modulos.setdefault(clave, []).append(permiso)
 
     permisos_asignados = set(
-        rol.grupo.permissions.filter(pk__in=[p.pk for p in permisos])
+        rol.grupo.permissions.filter(
+            pk__in=[permiso.pk for permiso in todos_los_permisos]
+        )
     )
 
     if request.method == "POST":
+        if es_rol_administrador:
+            messages.error(
+                request,
+                "El rol Administrador y sus permisos son fijos y no se pueden editar.",
+            )
+            return redirect("gestion_roles")
+
         seleccionados_ids = request.POST.getlist("permisos")
         seleccionados = set(permisos.filter(pk__in=seleccionados_ids))
 
@@ -892,12 +1024,6 @@ def matriz_permisos_view(request, pk):
             )
         else:
             seleccionados = _agregar_dependencias_visualizacion(seleccionados)
-
-            if rol.protegido:
-                codigos_permitidos = set(_codigos_protegidos_admin())
-                for permiso in permisos:
-                    if f"{permiso.content_type.app_label}.{permiso.codename}" in codigos_permitidos:
-                        seleccionados.add(permiso)
 
             permisos_anterior = sorted(
                 permiso.codename
@@ -932,9 +1058,22 @@ def matriz_permisos_view(request, pk):
             "rol": rol,
             "modulos": modulos.items(),
             "permisos_asignados": permisos_asignados,
-            "codigos_protegidos": set(_codigos_protegidos_admin()),
+            "es_rol_administrador": es_rol_administrador,
         },
     )
+
+
+ACCIONES_BITACORA = (
+    ("crear_usuario", "Crear usuario"),
+    ("editar_usuario", "Editar usuario"),
+    ("activar_usuario", "Activar usuario"),
+    ("desactivar_usuario", "Desactivar usuario"),
+    ("restablecer_contrasena", "Restablecer contraseña"),
+    ("actualizar_permisos_rol", "Actualizar permisos de rol"),
+    ("editar_grupo", "Editar grupo"),
+    ("asignar_grupo", "Asignar usuario a grupo"),
+    ("desvincular_grupo", "Quitar usuario de grupo"),
+)
 
 
 @administrador_required
@@ -948,19 +1087,28 @@ def bitacora_view(request):
     accion = request.GET.get("accion", "").strip()
     entidad = request.GET.get("entidad", "").strip()
     if accion:
-        registros = registros.filter(accion__icontains=accion)
+        registros = registros.filter(accion=accion)
     if entidad:
         registros = registros.filter(entidad__icontains=entidad)
 
     page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
+    nombres_acciones = dict(ACCIONES_BITACORA)
+    registros_pagina = list(page_obj.object_list)
+    for registro in registros_pagina:
+        registro.accion_legible = nombres_acciones.get(
+            registro.accion,
+            registro.accion.replace("_", " ").capitalize(),
+        )
+
     return render(
         request,
         "cuentas/bitacora.html",
         {
             "page_obj": page_obj,
-            "registros": page_obj.object_list,
+            "registros": registros_pagina,
             "accion": accion,
             "entidad": entidad,
+            "acciones": ACCIONES_BITACORA,
         },
     )
 
@@ -1049,6 +1197,13 @@ def miembros_grupo_view(request, pk):
     )
 
     if request.method == "POST":
+        if grupo.grupo_django.name == "ADMIN_SYS":
+            messages.error(
+                request,
+                "La asignación del rol Administrador está protegida y no se puede modificar.",
+            )
+            return redirect("miembros_grupo", pk=grupo.pk)
+
         seleccionados_ids = request.POST.getlist("usuarios")
         candidatos = usuarios.filter(pk__in=seleccionados_ids)
         seleccionados = set()
@@ -1187,6 +1342,9 @@ def miembros_grupo_view(request, pk):
             "usuarios": usuarios,
             "miembros": miembros,
             "usuarios_activos": grupo.cantidad_usuarios_activos(),
+            "rol_administrador_protegido": (
+                grupo.grupo_django.name == "ADMIN_SYS"
+            ),
         },
     )
 

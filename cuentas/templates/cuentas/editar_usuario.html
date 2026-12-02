@@ -3,121 +3,159 @@
 {% block title %}Editar usuario · Riza tus Rizos{% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>Editar Usuario</h1>
-    <p class="muted">Usuario seleccionado: {{ usuario.get_full_name|default:usuario.username }}</p>
-
-    {% if es_propio_administrador %}
-    <div class="alert-msg alert-error">
-        Operación no permitida: No puede desactivar ni modificar el rol de su propia cuenta de Administrador.
+<section class="gestion-page-heading">
+    <div>
+        <p class="gestion-eyebrow">Riza tus Rizos · Gestión interna</p>
+        <h1>Editar usuario</h1>
+        <p class="muted">
+            Usuario seleccionado: {{ usuario.get_full_name|default:usuario.username }}
+            · @{{ usuario.username }}
+        </p>
     </div>
-    {% endif %}
+    <div class="gestion-heading-actions">
+        <a href="{% url 'bitacora' %}" class="btn-secondary">Ver bitácora</a>
+        <a href="{% url 'grupos' %}" class="btn-secondary">Gestión de grupos</a>
+    </div>
 </section>
 
-<section class="card" style="margin-top:18px;">
-    <h2>Datos del usuario</h2>
+{% if form.non_field_errors %}
+<div class="gestion-form-errors alert-msg alert-error">
+    {{ form.non_field_errors }}
+</div>
+{% endif %}
 
-    <form method="post" novalidate>
-        {% csrf_token %}
+<div class="gestion-form-grid gestion-edit-grid">
+    <section class="card gestion-user-form-card">
+        <div class="gestion-card-heading">
+            <h2>Datos del usuario</h2>
+            <p class="muted">Editando la cuenta de {{ usuario.get_full_name|default:usuario.username }}.</p>
+        </div>
 
-        {% if form.non_field_errors %}
-            <div class="alert-msg alert-error">
-                {{ form.non_field_errors }}
-            </div>
+        {% if es_propio_administrador %}
+        <div class="gestion-warning-note">
+            No puede desactivar ni modificar el rol de su propia cuenta de Administrador.
+        </div>
         {% endif %}
 
-        <p>
-            <label>Nombre de usuario</label>
-            <input type="text" value="{{ usuario.username }}" disabled>
-        </p>
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="gestion-warning-note" id="gestion-unsaved-warning" hidden>
+                Tienes cambios sin guardar. Guárdalos antes de salir o cancela la edición.
+            </div>
+            <div class="gestion-fields-grid">
+                <div class="gestion-field">
+                    <label for="{{ form.nombre.id_for_label }}">{{ form.nombre.label }}</label>
+                    {{ form.nombre }}
+                    {% for error in form.nombre.errors %}<span class="gestion-field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="gestion-field">
+                    <label for="{{ form.apellidos.id_for_label }}">{{ form.apellidos.label }}</label>
+                    {{ form.apellidos }}
+                    {% for error in form.apellidos.errors %}<span class="gestion-field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="gestion-field gestion-field-full">
+                    <label for="{{ form.correo.id_for_label }}">{{ form.correo.label }}</label>
+                    {{ form.correo }}
+                    {% for error in form.correo.errors %}<span class="gestion-field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
 
-        <div class="twocol">
-            {% for field in form %}
-                {% if field.name != "activo" %}
-                <p>
-                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {% if es_propio_administrador and field.name == "rol" %}
-                        <select disabled>
-                            <option>{{ rol_actual.name }}</option>
-                        </select>
-                        <input type="hidden" name="rol" value="{{ rol_actual.pk }}">
-                    {% else %}
-                        {{ field }}
-                    {% endif %}
-                    {% if field.errors %}
-                        {% for error in field.errors %}
-                            <span class="alert-msg alert-error" style="display:block; margin-top:6px;">
-                                {{ error }}
-                            </span>
-                        {% endfor %}
-                    {% endif %}
-                </p>
+            <div class="gestion-email-state">
+                <span>Verificación del correo</span>
+                {% if cuenta and cuenta.correo_verificado %}
+                <strong class="gestion-verified-badge">✓ Verificado</strong>
+                {% else %}
+                <strong class="gestion-pending-badge">Pendiente</strong>
                 {% endif %}
-            {% endfor %}
-        </div>
+                <small class="muted">
+                    {% if form.correo.value and form.correo.value != correo_original %}
+                    Si cambias el correo, se enviará un nuevo enlace de verificación.
+                    {% else %}
+                    El correo no verificado debe confirmarse antes de iniciar sesión.
+                    {% endif %}
+                </small>
+            </div>
 
-        <div class="panel" id="vista-permisos-rol" style="margin-top:12px;">
-            <strong>Vista previa del rol efectivo</strong>
-            <p class="muted" id="texto-rol-seleccionado">
-                {{ rol_actual.name|default:"Sin rol seleccionado" }}
-            </p>
-        </div>
+            <div class="gestion-fields-grid gestion-account-fields">
+                <div class="gestion-field">
+                    <label for="username">Nombre de usuario</label>
+                    <input id="username" type="text" value="{{ usuario.username }}" disabled>
+                    <small class="muted">No editable después de crear la cuenta.</small>
+                </div>
+                <div class="gestion-field">
+                    <label for="{{ form.rol.id_for_label }}">{{ form.rol.label }}</label>
+                    {% if rol_protegido %}
+                        <select disabled>
+                            <option>{% if rol_actual %}{{ rol_actual.name }}{% else %}Administrador del Sistema{% endif %}</option>
+                        </select>
+                        {% if rol_actual %}
+                        <input type="hidden" name="rol" value="{{ rol_actual.pk }}">
+                        {% endif %}
+                        <small class="muted">El rol Administrador es fijo y está protegido.</small>
+                    {% else %}
+                        {{ form.rol }}
+                        <small class="muted">Los roles son fijos; aquí solo se asigna el rol al usuario.</small>
+                    {% endif %}
+                    {% for error in form.rol.errors %}<span class="gestion-field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
 
-        <p>
-            {% if es_propio_administrador %}
-                <input type="checkbox" checked disabled>
-                <input type="hidden" name="activo" value="on">
-            {% else %}
-                {{ form.activo }}
-            {% endif %}
-            <label for="{{ form.activo.id_for_label }}" style="display:inline;">
-                {{ form.activo.label }}
-            </label>
-        </p>
-
-        <div style="display:flex; justify-content:flex-end; gap:8px;">
-            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
-            <a href="{% url 'restablecer_password_usuario' usuario.pk %}" class="btn-secondary">
-                Restablecer contraseña
+            <a href="{% url 'restablecer_password_usuario' usuario.pk %}" class="gestion-password-action">
+                <strong>Restablecer contraseña</strong>
+                <small class="muted">Acción administrativa. Se solicitará confirmar tu contraseña actual.</small>
             </a>
-            <button type="submit" class="btn-primary">Guardar Cambios</button>
-        </div>
-    </form>
-</section>
+
+            <label class="gestion-checkbox-row">
+                {% if es_propio_administrador %}
+                    <input type="checkbox" checked disabled>
+                    <input type="hidden" name="activo" value="on">
+                {% else %}
+                    {{ form.activo }}
+                {% endif %}
+                <span>
+                    <strong>Activo</strong>
+                    <small class="muted">Puede iniciar sesión. Desmarca para dejar al usuario inactivo.</small>
+                </span>
+            </label>
+
+            <div class="gestion-form-actions">
+                <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar edición</a>
+                <button type="submit" class="btn-primary" data-saving-label="Guardando cambios...">Guardar cambios</button>
+            </div>
+        </form>
+    </section>
+
+    {% include "cuentas/_resumen_usuarios.html" %}
+</div>
+
+{% include "cuentas/_listado_usuarios.html" %}
+
 <script>
     (() => {
-        const selectRol = document.querySelector('[name="rol"]');
-        const textoRol = document.getElementById("texto-rol-seleccionado");
-        if (!selectRol || !textoRol) {
+        const form = document.querySelector(".gestion-user-form-card form");
+        if (!form) {
             return;
         }
-
-        const descripciones = {
-            "ADMIN_SYS": "Acceso total a usuarios, grupos, roles y módulos.",
-            "GESTOR_OP": "Operación diaria, supervisión, reportes y consulta limitada.",
-            "OPERADOR": "Creación y edición de registros operativos.",
-            "AUDITOR": "Solo lectura y exportación de información.",
-            "CONSULTA": "Consulta básica de información autorizada.",
+        const aviso = document.getElementById("gestion-unsaved-warning");
+        const campos = form.querySelectorAll("input:not([type=hidden]), select");
+        const valorCampo = (campo) =>
+            campo.type === "checkbox" ? String(campo.checked) : campo.value;
+        const estadoInicial = Array.from(campos, valorCampo).join("|");
+        const revisarCambios = () => {
+            const estadoActual = Array.from(campos, valorCampo).join("|");
+            aviso.hidden = estadoActual === estadoInicial;
         };
-
-        const actualizar = () => {
-            const texto = selectRol.options[selectRol.selectedIndex]?.text || "";
-            textoRol.textContent = texto;
-            if (texto.includes("Administrador")) {
-                textoRol.textContent += " — " + descripciones["ADMIN_SYS"];
-            } else if (texto.includes("Gestor")) {
-                textoRol.textContent += " — " + descripciones["GESTOR_OP"];
-            } else if (texto.includes("Operador")) {
-                textoRol.textContent += " — " + descripciones["OPERADOR"];
-            } else if (texto.includes("Auditor")) {
-                textoRol.textContent += " — " + descripciones["AUDITOR"];
-            } else if (texto.includes("Consulta")) {
-                textoRol.textContent += " — " + descripciones["CONSULTA"];
+        campos.forEach((campo) => {
+            campo.addEventListener("input", revisarCambios);
+            campo.addEventListener("change", revisarCambios);
+        });
+        form.addEventListener("submit", () => {
+            const button = form.querySelector('button[type="submit"]');
+            if (button) {
+                button.disabled = true;
+                button.textContent = button.dataset.savingLabel;
             }
-        };
-
-        selectRol.addEventListener("change", actualizar);
-        actualizar();
+        });
     })();
 </script>
 {% endblock %}

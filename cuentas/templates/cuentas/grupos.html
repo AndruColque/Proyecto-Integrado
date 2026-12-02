@@ -4,8 +4,13 @@
 
 {% block content %}
 <section class="card">
-    <h1>Gestión de grupos</h1>
-    <p class="muted">Grupos organizacionales y su vínculo con los roles del sistema.</p>
+    <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap;">
+        <div>
+            <h1>Gestión de grupos</h1>
+            <p class="muted">Grupos organizacionales y su vínculo con los roles del sistema.</p>
+        </div>
+        <a href="{% url 'gestion_roles' %}" class="btn-secondary">Gestión de usuarios</a>
+    </div>
 </section>
 
 <section class="card" style="margin-top:18px;">

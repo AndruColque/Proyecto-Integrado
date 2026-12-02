@@ -103,6 +103,13 @@ class CuentaUserAdmin(UserAdmin):
     add_form = CuentaUserCreationForm
     form = CuentaUserChangeForm
     inlines = (CuentaInline,)
+    fieldsets = (
+        (None, {"fields": ("username", "password")}),
+        ("Información personal", {"fields": ("first_name", "last_name", "email")}),
+        ("Estado de la cuenta", {"fields": ("is_active", "is_staff")}),
+        ("Fechas", {"fields": ("last_login", "date_joined")}),
+    )
+    readonly_fields = ("is_staff", "last_login", "date_joined")
     list_display = (
         "email",
         "estado_verificacion",
@@ -196,7 +203,14 @@ class IntentoInicioSesionAdmin(admin.ModelAdmin):
 class GrupoAdmin(admin.ModelAdmin):
     list_display = ("name",)
     search_fields = ("name",)
-    filter_horizontal = ("permissions",)
+    fields = ("name", "permissions")
+    readonly_fields = ("name", "permissions")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(RolSistema)
@@ -204,7 +218,21 @@ class RolSistemaAdmin(admin.ModelAdmin):
     list_display = ("codigo", "nombre", "grupo", "protegido", "personalizable", "activo")
     list_filter = ("protegido", "personalizable", "activo")
     search_fields = ("codigo", "nombre", "grupo__name")
-    readonly_fields = ("codigo", "grupo")
+    readonly_fields = (
+        "codigo",
+        "nombre",
+        "descripcion",
+        "grupo",
+        "protegido",
+        "personalizable",
+        "activo",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(GrupoOrganizacional)

@@ -397,3 +397,511 @@ th {
     border-color: var(--alert-error-border);
     color: var(--alert-error-text);
 }
+
+/* Gestión de usuarios */
+.gestion-page-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.gestion-page-heading h1 {
+    margin: 8px 0 4px;
+}
+
+.gestion-page-heading p {
+    margin-bottom: 0;
+}
+
+.gestion-eyebrow {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.gestion-heading-actions,
+.gestion-form-actions,
+.gestion-search-actions,
+.gestion-row-actions,
+.gestion-pagination {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gestion-form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr);
+    align-items: start;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+
+.gestion-edit-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr);
+}
+
+.gestion-user-form-card,
+.gestion-summary-card,
+.gestion-user-list-card {
+    padding: 24px;
+    border-radius: 12px;
+}
+
+.gestion-card-heading {
+    padding-bottom: 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+}
+
+.gestion-card-heading h2,
+.gestion-list-heading h2 {
+    margin: 0 0 5px;
+    font-size: 20px;
+}
+
+.gestion-card-heading p,
+.gestion-list-heading p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.gestion-admin-note,
+.gestion-warning-note {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 11px 14px;
+    margin-bottom: 18px;
+    border: 1px solid #a7f3d0;
+    border-radius: 8px;
+    background: #ecfdf5;
+    color: #047857;
+    font-size: 12px;
+}
+
+.gestion-admin-note strong {
+    white-space: nowrap;
+}
+
+.gestion-warning-note {
+    display: block;
+    border-color: #f5d38a;
+    background: #fff8e6;
+    color: #946000;
+}
+
+.gestion-warning-note[hidden] {
+    display: none;
+}
+
+.gestion-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+}
+
+.gestion-field {
+    min-width: 0;
+}
+
+.gestion-field-full {
+    grid-column: 1 / -1;
+}
+
+.gestion-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.gestion-field input[type="text"],
+.gestion-field input[type="email"],
+.gestion-field select {
+    min-height: 42px;
+    padding: 10px 12px;
+}
+
+.gestion-field small,
+.gestion-checkbox-row small,
+.gestion-password-action small {
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.gestion-field-error {
+    display: block;
+    margin-top: 5px;
+    color: var(--alert-error-text);
+    font-size: 12px;
+}
+
+.gestion-checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 20px 0;
+    cursor: pointer;
+}
+
+.gestion-checkbox-row input[type="checkbox"] {
+    flex: 0 0 auto;
+    margin: 2px 0 0;
+}
+
+.gestion-checkbox-row strong {
+    display: block;
+    font-size: 13px;
+}
+
+.gestion-checkbox-row small {
+    margin-top: 3px;
+}
+
+.gestion-form-actions {
+    justify-content: flex-end;
+    padding-top: 16px;
+    margin-top: 18px;
+    border-top: 1px solid var(--line);
+}
+
+.gestion-summary-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 18px 0;
+}
+
+.gestion-stat {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-alt);
+}
+
+.gestion-stat span {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.gestion-stat strong {
+    display: block;
+    margin-top: 6px;
+    color: var(--ink);
+    font-size: 26px;
+    line-height: 1.2;
+}
+
+.gestion-stat strong.gestion-stat-active {
+    color: var(--green);
+}
+
+.gestion-stat strong.gestion-stat-inactive {
+    color: var(--muted);
+}
+
+.gestion-summary-card h3 {
+    margin: 18px 0 8px;
+    font-size: 14px;
+}
+
+.gestion-role-counts {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.gestion-role-counts li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--row-line);
+    font-size: 12px;
+}
+
+.gestion-role-counts li:last-child {
+    border-bottom: 0;
+}
+
+.gestion-role-counts strong {
+    color: var(--muted);
+}
+
+.gestion-email-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 12px;
+}
+
+.gestion-email-state small {
+    flex-basis: 100%;
+}
+
+.gestion-verified-badge,
+.gestion-pending-badge,
+.gestion-status-badge,
+.gestion-you-badge,
+.gestion-updated-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.gestion-verified-badge,
+.gestion-status-badge.is-active,
+.gestion-you-badge {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.gestion-pending-badge,
+.gestion-status-badge.is-inactive {
+    background: var(--surface-alt);
+    color: var(--muted);
+}
+
+.gestion-updated-badge {
+    margin-left: 6px;
+    background: #d1fae5;
+    color: #047857;
+}
+
+.gestion-password-action {
+    display: block;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.gestion-password-action:hover {
+    border-color: var(--green);
+}
+
+.gestion-form-errors {
+    margin-bottom: 18px;
+}
+
+.gestion-list-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    margin-bottom: 18px;
+}
+
+.gestion-search-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.gestion-search-fields {
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) 120px 160px;
+    gap: 8px;
+}
+
+.gestion-search-fields label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.gestion-search-fields input,
+.gestion-search-fields select {
+    min-height: 40px;
+    padding: 8px 10px;
+}
+
+.gestion-user-table {
+    min-width: 780px;
+}
+
+.gestion-user-table th,
+.gestion-user-table td {
+    padding: 12px 10px;
+}
+
+.gestion-user-name {
+    display: inline;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.gestion-user-table tr.gestion-user-updated {
+    background: #f0fdf8;
+}
+
+.gestion-row-actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.gestion-row-action-link,
+.gestion-link-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 9px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #047857;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    line-height: 1.3;
+    appearance: none;
+}
+
+.gestion-row-action-link:visited {
+    color: #047857;
+}
+
+.gestion-row-action-link:hover,
+.gestion-link-button:hover {
+    border-color: var(--line);
+    background: var(--surface-alt);
+    text-decoration: none;
+}
+
+.gestion-link-button.is-deactivate {
+    color: var(--muted);
+}
+
+.gestion-link-button.is-activate {
+    color: #047857;
+}
+
+.gestion-row-actions form {
+    margin: 0;
+}
+
+.gestion-list-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-top: 14px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.gestion-pagination {
+    justify-content: flex-end;
+}
+
+.gestion-pagination .btn-secondary {
+    padding: 6px 9px;
+    font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+    .gestion-list-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .gestion-search-form {
+        align-items: flex-end;
+    }
+}
+
+@media (max-width: 900px) {
+    .gestion-form-grid,
+    .gestion-edit-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .gestion-page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 600px) {
+    .gestion-heading-actions,
+    .gestion-heading-actions .btn-primary,
+    .gestion-heading-actions .btn-secondary {
+        width: 100%;
+    }
+
+    .gestion-fields-grid,
+    .gestion-search-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .gestion-field-full {
+        grid-column: auto;
+    }
+
+    .gestion-search-form,
+    .gestion-search-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .gestion-user-form-card,
+    .gestion-summary-card,
+    .gestion-user-list-card {
+        padding: 16px;
+    }
+
+    .gestion-list-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .gestion-form-actions {
+        align-items: stretch;
+    }
+}
+
+body[data-theme="dark"] .gestion-admin-note {
+    border-color: #166534;
+    background: #122b21;
+    color: #86efac;
+}
+
+body[data-theme="dark"] .gestion-warning-note {
+    border-color: #854d0e;
+    background: #33280f;
+    color: #fcd34d;
+}
+
+body[data-theme="dark"] .gestion-verified-badge,
+body[data-theme="dark"] .gestion-status-badge.is-active,
+body[data-theme="dark"] .gestion-you-badge,
+body[data-theme="dark"] .gestion-updated-badge {
+    background: #123226;
+    color: #86efac;
+}
+
+body[data-theme="dark"] .gestion-user-table tr.gestion-user-updated {
+    background: #122b21;
+}

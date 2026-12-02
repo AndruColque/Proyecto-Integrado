@@ -7,16 +7,22 @@
     <h1>Matriz de permisos</h1>
     <p class="muted">{{ rol.nombre }} · {{ rol.codigo }}</p>
 
-    {% if rol.protegido %}
+    {% if es_rol_administrador %}
     <div class="alert-msg" style="margin-top:16px;">
-        Rol protegido: los permisos mínimos administrativos están fijados y no pueden revocarse.
+        El rol Administrador y sus permisos son fijos. Esta matriz es solo de consulta.
     </div>
+    {% else %}
+    <p class="muted">
+        Los permisos administrativos de usuarios, grupos y roles están protegidos y no se pueden asignar desde esta matriz.
+    </p>
     {% endif %}
 </section>
 
 <section class="card" style="margin-top:18px;">
+    {% if not es_rol_administrador %}
     <form method="post">
         {% csrf_token %}
+    {% endif %}
         <div class="table-wrap">
             <table>
                 <thead>
@@ -35,18 +41,20 @@
                         <td>{{ clave.1 }}</td>
                         <td>{{ permiso.name }}</td>
                         <td>
-                            {% with clave_permiso=clave.0|add:"."|add:permiso.codename %}
+                            {% if es_rol_administrador %}
+                            <input
+                                type="checkbox"
+                                {% if permiso in permisos_asignados %}checked{% endif %}
+                                disabled
+                            >
+                            {% else %}
                             <input
                                 type="checkbox"
                                 name="permisos"
                                 value="{{ permiso.pk }}"
                                 {% if permiso in permisos_asignados %}checked{% endif %}
-                                {% if rol.protegido and clave_permiso in codigos_protegidos %}checked disabled{% endif %}
                             >
-                            {% if rol.protegido and clave_permiso in codigos_protegidos %}
-                                <input type="hidden" name="permisos" value="{{ permiso.pk }}">
                             {% endif %}
-                            {% endwith %}
                         </td>
                     </tr>
                     {% endfor %}
@@ -55,10 +63,18 @@
             </table>
         </div>
 
+        {% if not es_rol_administrador %}
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
             <a href="{% url 'gestion_roles' %}" class="btn-secondary">Cancelar</a>
-            <button type="submit" class="btn-primary">Guardar permisos</button>
+            <button type="submit" class="btn-primary">Guardar asignación de permisos</button>
         </div>
+        {% else %}
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+            <a href="{% url 'gestion_roles' %}" class="btn-secondary">Volver a Gestión de usuarios</a>
+        </div>
+        {% endif %}
+    {% if not es_rol_administrador %}
     </form>
+    {% endif %}
 </section>
 {% endblock %}

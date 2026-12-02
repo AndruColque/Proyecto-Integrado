@@ -123,6 +123,33 @@ class BitacoraTests(TestCase):
             registro.accion = "modificado"
             registro.save()
 
+    def test_accion_bitacora_se_filtra_con_selector_y_muestra_cambios(self):
+        Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="crear_usuario",
+            entidad="Usuario",
+            entidad_id="10",
+            valor_nuevo={"correo": "nuevo@example.com"},
+        )
+        Bitacora.objects.create(
+            ejecutor=self.admin,
+            accion="editar_grupo",
+            entidad="Grupo organizacional",
+            entidad_id="2",
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse("bitacora"),
+            {"accion": "crear_usuario"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "<select", html=False)
+        self.assertContains(response, "Crear usuario")
+        self.assertContains(response, "nuevo@example.com")
+        self.assertNotContains(response, "Grupo organizacional 2")
+
 
 class GrupoOrganizacionalTests(TestCase):
     def setUp(self):
@@ -191,6 +218,24 @@ class GrupoOrganizacionalTests(TestCase):
             entidad_id=str(self.normal.pk),
         )
         self.assertTrue(registros.exists())
+
+    def test_no_se_puede_asignar_el_rol_administrador_desde_grupos(self):
+        grupo_admin = GrupoOrganizacional.objects.get(codigo="GRP-01")
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("miembros_grupo", args=(grupo_admin.pk,)),
+            {"usuarios": [str(self.normal.pk)]},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("miembros_grupo", args=(grupo_admin.pk,)),
+            fetch_redirect_response=False,
+        )
+        self.assertFalse(
+            self.normal.groups.filter(name="ADMIN_SYS").exists()
+        )
 
     def test_grupo_rechaza_exceso_de_cupo(self):
         grupo_supervision = self.grupo
@@ -292,6 +337,65 @@ class RolSistemaTests(TestCase):
             rol.grupo.permissions.filter(pk=permiso_visualizacion.pk).exists()
         )
 
+    def test_permisos_del_rol_administrador_son_solo_lectura(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin_matriz_fija",
+            email="admin_matriz_fija@example.com",
+            password="Admin2026!",
+        )
+        rol = RolSistema.objects.get(codigo="ADMIN_SYS")
+        permisos_antes = set(
+            rol.grupo.permissions.values_list("pk", flat=True)
+        )
+        permiso_consulta = Permission.objects.filter(
+            content_type__app_label="inventario"
+        ).first()
+        self.client.force_login(admin)
+
+        response = self.client.get(
+            reverse("matriz_permisos", args=(rol.pk,))
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Guardar asignación de permisos")
+
+        response = self.client.post(
+            reverse("matriz_permisos", args=(rol.pk,)),
+            {"permisos": [str(permiso_consulta.pk)]},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("gestion_roles"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(
+            set(rol.grupo.permissions.values_list("pk", flat=True)),
+            permisos_antes,
+        )
+
+    def test_permisos_administrativos_no_se_asignan_a_otros_roles(self):
+        admin = get_user_model().objects.create_superuser(
+            username="admin_matriz_protegida",
+            email="admin_matriz_protegida@example.com",
+            password="Admin2026!",
+        )
+        rol = RolSistema.objects.get(codigo="OPERADOR")
+        permiso_admin = Permission.objects.filter(
+            content_type__app_label="auth",
+            content_type__model="user",
+        ).first()
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse("matriz_permisos", args=(rol.pk,)),
+            {"permisos": [str(permiso_admin.pk)]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            rol.grupo.permissions.filter(pk=permiso_admin.pk).exists()
+        )
+
     def test_permisos_base_restringen_operador_y_consulta(self):
         operador = get_user_model().objects.create_user(
             username="operador_prueba",
@@ -349,6 +453,22 @@ class GestionUsuariosTests(TestCase):
             correo_verificado=True,
         )
 
+    def test_gestion_usuarios_enlaza_bitacora_y_grupos(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("gestion_roles"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("bitacora"))
+        self.assertContains(response, reverse("grupos"))
+        self.assertContains(response, "gestion-user-name")
+        self.assertContains(response, "gestion-link-button")
+        resumen_admin = next(
+            rol for rol in response.context["roles_resumen"]
+            if rol["nombre"] == "Administrador"
+        )
+        self.assertEqual(resumen_admin["total"], 1)
+
     def test_usuario_normal_no_puede_acceder_a_edicion(self):
         self.client.force_login(self.normal)
         response = self.client.get(
@@ -375,7 +495,7 @@ class GestionUsuariosTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("gestion_roles"),
+            f"{reverse('gestion_roles')}?actualizado={self.normal.pk}",
             fetch_redirect_response=False,
         )
         self.normal.refresh_from_db()
@@ -387,6 +507,82 @@ class GestionUsuariosTests(TestCase):
         self.assertFalse(self.normal.cuenta.correo_verificado)
         self.assertTrue(self.normal.groups.filter(pk=rol_auditor.pk).exists())
         self.assertFalse(self.normal.groups.filter(pk=rol_operador.pk).exists())
+
+    def test_crear_y_editar_muestran_resumen_y_listado_compartidos(self):
+        self.client.force_login(self.admin)
+
+        for url in (
+            reverse("crear_usuario"),
+            reverse("editar_usuario", args=(self.normal.pk,)),
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Resumen")
+            self.assertContains(response, "Listado de usuarios")
+            self.assertContains(response, "Usuarios por rol fijo")
+
+    def test_no_se_puede_asignar_rol_admin_al_crear_usuario(self):
+        rol_admin = Group.objects.get(name="ADMIN_SYS")
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("crear_usuario"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response,
+            f'<option value="{rol_admin.pk}">ADMIN_SYS</option>',
+            html=False,
+        )
+
+        response = self.client.post(
+            reverse("crear_usuario"),
+            {
+                "nombre": "Nuevo",
+                "apellidos": "Usuario",
+                "correo": "nuevo@example.com",
+                "username": "nuevo.usuario",
+                "rol": str(rol_admin.pk),
+                "activo": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            get_user_model().objects.filter(username="nuevo.usuario").exists()
+        )
+
+    def test_no_se_puede_cambiar_el_rol_de_un_administrador(self):
+        rol_admin = Group.objects.get(name="ADMIN_SYS")
+        rol_operador = Group.objects.get(name="OPERADOR")
+        administrador = get_user_model().objects.create_user(
+            username="otro_admin",
+            email="otro_admin@example.com",
+            password="Admin2026!",
+        )
+        administrador.groups.add(rol_admin)
+        Cuenta.objects.create(
+            usuario=administrador,
+            correo=administrador.email,
+            activa=True,
+            correo_verificado=True,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("editar_usuario", args=(administrador.pk,)),
+            {
+                "nombre": "Otro",
+                "apellidos": "Admin",
+                "correo": administrador.email,
+                "rol": str(rol_operador.pk),
+                "activo": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "El rol Administrador es fijo")
+        administrador.refresh_from_db()
+        self.assertTrue(administrador.groups.filter(pk=rol_admin.pk).exists())
+        self.assertFalse(administrador.groups.filter(pk=rol_operador.pk).exists())
 
     def test_administrador_no_puede_degradarse_a_si_mismo(self):
         administrador = Group.objects.get_or_create(name="ADMIN_SYS")[0]
@@ -408,7 +604,7 @@ class GestionUsuariosTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            "No puede desactivar ni modificar el rol",
+            "El rol Administrador es fijo",
             status_code=200,
         )
         self.assertTrue(self.admin.groups.filter(pk=administrador.pk).exists())

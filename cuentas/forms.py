@@ -61,9 +61,9 @@ class CrearUsuarioForm(forms.Form):
     )
     rol = forms.ModelChoiceField(
         queryset=Group.objects.filter(
-            name__in=("ADMIN_SYS", "GESTOR_OP", "OPERADOR", "AUDITOR", "CONSULTA")
+            name__in=("GESTOR_OP", "OPERADOR", "AUDITOR", "CONSULTA")
         ).order_by("name"),
-        label="Rol fijo",
+        label="Rol",
         empty_label="Selecciona un rol",
     )
     activo = forms.BooleanField(
@@ -141,9 +141,9 @@ class EditarUsuarioForm(forms.Form):
     )
     rol = forms.ModelChoiceField(
         queryset=Group.objects.filter(
-            name__in=("ADMIN_SYS", "GESTOR_OP", "OPERADOR", "AUDITOR", "CONSULTA")
+            name__in=("GESTOR_OP", "OPERADOR", "AUDITOR", "CONSULTA")
         ).order_by("name"),
-        label="Rol fijo",
+        label="Rol",
     )
     activo = forms.BooleanField(
         required=False,
@@ -153,6 +153,26 @@ class EditarUsuarioForm(forms.Form):
     def __init__(self, *args, usuario=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.usuario = usuario
+        if usuario is not None and (
+            usuario.is_superuser
+            or usuario.groups.filter(name="ADMIN_SYS").exists()
+        ):
+            rol_actual = usuario.groups.filter(
+                name__in=(
+                    "ADMIN_SYS",
+                    "GESTOR_OP",
+                    "OPERADOR",
+                    "AUDITOR",
+                    "CONSULTA",
+                )
+            ).first()
+            self.fields["rol"].queryset = (
+                Group.objects.filter(pk=rol_actual.pk)
+                if rol_actual
+                else Group.objects.none()
+            )
+            self.fields["rol"].required = False
+            self.fields["rol"].disabled = True
 
     def clean_nombre(self):
         nombre = self.cleaned_data["nombre"].strip()
